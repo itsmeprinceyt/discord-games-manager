@@ -12,6 +12,7 @@ import {
   Clock,
   GamepadDirectionalIcon,
   Loader2Icon,
+  Pencil,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -22,21 +23,44 @@ import {
   BLUE_Text,
   BLUE_Text_Hover,
 } from "../../../utils/CSS/Button.util";
-import { BotFormData } from "../../../types/Admin/BotManager/BotManager.type";
+import {
+  AdminBot,
+  BotFormData,
+} from "../../../types/Admin/BotManager/BotManager.type";
 import { formatDateTime } from "../../../utils/main.util";
 import Loader from "../../(components)/Loader";
+import EditBotModal from "../../(components)/BotManager/EditBotModal";
 
-// TODO: put this in a file
-interface AdminBot {
-  id: string;
-  name: string;
-  currency_name: string;
-  vote_link: string | null;
-  vote_link_alternate: string | null;
-  normal_days: number;
-  weekend_days: number;
-  created_at: string;
-  updated_at: string;
+
+interface ChecklistItemProps {
+  checked: boolean;
+  label: string;
+  error?: boolean;
+}
+
+function ChecklistItem({ checked, label, error = false }: ChecklistItemProps) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      {checked ? (
+        <Check className="h-3 w-3 text-green-500" />
+      ) : error ? (
+        <AlertCircle className="h-3 w-3 text-yellow-500" />
+      ) : (
+        <X className="h-3 w-3 text-stone-500" />
+      )}
+      <span
+        className={
+          checked
+            ? "text-green-400"
+            : error
+              ? "text-yellow-400"
+              : "text-stone-400"
+        }
+      >
+        {label}
+      </span>
+    </div>
+  );
 }
 
 export default function AddBotForm() {
@@ -44,6 +68,7 @@ export default function AddBotForm() {
   const [bots, setBots] = useState<AdminBot[]>([]);
   const [botsLoading, setBotsLoading] = useState(true);
   const [error, setError] = useState<string>("");
+  const [editingBot, setEditingBot] = useState<AdminBot | null>(null);
 
   const [nameError, setNameError] = useState<string>("");
   const [currencyError, setCurrencyError] = useState<string>("");
@@ -81,13 +106,10 @@ export default function AddBotForm() {
     weekend_days: 2,
   });
 
-  useEffect(() => {
-    fetchAllBots();
-  }, []);
-
+  // `botsLoading` already starts as true, so the first render shows the
+  // skeleton without this effect having to flip state synchronously.
   const fetchAllBots = async () => {
     try {
-      setBotsLoading(true);
       const response = await axios.get("/api/admin/bot-manager");
 
       if (response.data.success) {
@@ -100,6 +122,16 @@ export default function AddBotForm() {
       setBotsLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Start the fetch from an async task so state is only touched after the
+    // request settles, never during the commit of the mount effect.
+    const loadBots = async () => {
+      await fetchAllBots();
+    };
+
+    loadBots();
+  }, []);
 
   const validateName = (value: string) => {
     const trimmed = value.trim();
@@ -422,37 +454,6 @@ export default function AddBotForm() {
 
     return true;
   };
-
-  const ChecklistItem = ({
-    checked,
-    label,
-    error = false,
-  }: {
-    checked: boolean;
-    label: string;
-    error?: boolean;
-  }) => (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-              ? "text-yellow-400"
-              : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
 
   return (
     <PageWrapper withSidebar sidebarRole="admin">
@@ -783,7 +784,7 @@ export default function AddBotForm() {
                   key={bot.id}
                   className="bg-stone-950 border border-stone-800 rounded-xl p-5 hover:border-stone-700 transition-colors"
                 >
-                  <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="flex items-center gap-3">
                       <div>
                         <h3 className="text-lg font-medium text-white">
@@ -792,6 +793,16 @@ export default function AddBotForm() {
                         <p className="text-stone-400 text-sm">ID: {bot.id}</p>
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingBot(bot)}
+                      aria-label={`Edit ${bot.name}`}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-stone-700 text-stone-300 rounded-lg hover:bg-stone-800 hover:border-stone-600 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
                   </div>
 
                   <div className="space-y-3 mb-4">
@@ -859,6 +870,13 @@ export default function AddBotForm() {
             </div>
           )}
         </div>
+
+        <EditBotModal
+          isOpen={editingBot !== null}
+          bot={editingBot}
+          onClose={() => setEditingBot(null)}
+          onSaved={fetchAllBots}
+        />
       </div>
     </PageWrapper>
   );

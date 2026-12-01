@@ -14,6 +14,12 @@ import {
   sanitizeString,
 } from "../../../../utils/Validator/NextAuth.util";
 import { CREDENTIALS_SESSION_TTL } from "../../../../utils/TTL";
+import {
+  LoginCooldownError,
+  getLockMessage,
+  getLoginLockState,
+  recordFailedLogin,
+} from "../../../../utils/Auth/LoginCooldown.util";
 
 let pool: Pool | null = null;
 async function getPool(): Promise<Pool> {
@@ -53,6 +59,11 @@ const authOptions: NextAuthOptions = {
     strategy: "jwt",
     maxAge: CREDENTIALS_SESSION_TTL,
   },
+  // Without this the signed JWT keeps next-auth's 30-day default expiry and
+  // would die long before the 6-month session cookie does.
+  jwt: {
+    maxAge: CREDENTIALS_SESSION_TTL,
+  },
   providers: [
     CredentialsProvider({
       name: "credentials",
@@ -81,8 +92,8 @@ const authOptions: NextAuthOptions = {
 
           if (isEmail(identifier)) {
             const [rowsByEmail] = await pool.execute<any[]>(
-              "SELECT id, username, email, password_hash, created_at, updated_at FROM users WHERE LOWER(email) = ?",
-              [identifier.toLowerCase()]
+              "SELECT id, username, email, password_hash, is_admin, is_banned, failed_login_attempts, login_locked_until, created_at, updated_at FROM users WHERE LOWER(email) = ?",
+              [identifier.toLowerCase()],
             );
 
             if (Array.isArray(rowsByEmail) && rowsByEmail.length > 0) {
@@ -90,8 +101,8 @@ const authOptions: NextAuthOptions = {
             }
           } else {
             const [rowsByUsername] = await pool.execute<any[]>(
-              "SELECT id, username, email, password_hash, is_admin, is_banned, created_at, updated_at FROM users WHERE LOWER(username) = ?",
-              [identifier.toLowerCase()]
+              "SELECT id, username, email, password_hash, is_admin, is_banned, failed_login_attempts, login_locked_until, created_at, updated_at FROM users WHERE LOWER(username) = ?",
+              [identifier.toLowerCase()],
             );
 
             if (Array.isArray(rowsByUsername) && rowsByUsername.length > 0) {
@@ -103,19 +114,41 @@ const authOptions: NextAuthOptions = {
             throw new Error("Invalid credentials");
           }
 
+          // Cooldown: 5 wrong passwords lock the account for 24 hours. The
+          // lock is checked before hashing so a locked account never even
+          // reaches bcrypt, and it also blocks the *correct* password.
+          const lockState = getLoginLockState(user);
+          if (lockState.locked) {
+            throw new LoginCooldownError(getLockMessage(lockState.remainingMs));
+          }
+
           const isValidPassword = await bcrypt.compare(
             password,
-            user.password_hash
+            user.password_hash,
           );
+
           if (!isValidPassword) {
+            const failure = await recordFailedLogin(pool, user.id);
+
+            if (failure.locked) {
+              throw new LoginCooldownError(
+                "Too many failed login attempts. Your account is locked for 24 hours.",
+              );
+            }
+
             throw new Error("Invalid credentials");
           }
 
+          // Successful sign-in clears the counter and any expired lock.
           const now = getCurrentDateTime();
-          await pool.execute("UPDATE users SET updated_at = ? WHERE id = ?", [
-            now,
-            user.id,
-          ]);
+          await pool.execute(
+            `UPDATE users
+                SET updated_at = ?,
+                    failed_login_attempts = 0,
+                    login_locked_until = NULL
+              WHERE id = ?`,
+            [now, user.id],
+          );
 
           return {
             id: user.id,
@@ -127,6 +160,12 @@ const authOptions: NextAuthOptions = {
             updated_at: user.updated_at,
           };
         } catch (error: any) {
+          // The cooldown message is meant for the user (NextAuth forwards
+          // `error.message` to the login page) — never mask it.
+          if (error instanceof LoginCooldownError) {
+            throw error;
+          }
+
           console.error("Authorization error:", error.message);
 
           if (error.message.includes("credentials")) {
@@ -162,7 +201,7 @@ const authOptions: NextAuthOptions = {
           const pool = await getPool();
           const [rows] = await pool.execute<any[]>(
             "SELECT id, username, email, created_at, updated_at FROM users WHERE id = ?",
-            [t.id]
+            [t.id],
           );
 
           if (Array.isArray(rows) && rows.length > 0) {

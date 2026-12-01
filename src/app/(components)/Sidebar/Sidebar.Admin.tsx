@@ -9,6 +9,7 @@ import {
   X,
   LogsIcon,
   Bot,
+  KeyRound,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSidebarStateCustom } from "../../../hooks/useSideBarStateCustom";
@@ -28,6 +29,11 @@ const adminNavItems = [
     title: "Bot Management",
     href: "/admin/bot-manager",
     icon: <Bot className="h-5 w-5" />,
+  },
+  {
+    title: "Reset Password",
+    href: "/admin/reset-password",
+    icon: <KeyRound className="h-5 w-5" />,
   },
   {
     title: "User Management",
