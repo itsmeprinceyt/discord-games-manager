@@ -34,19 +34,25 @@ export async function GET() {
 
     const [crosstrades] = await pool.execute<any[]>(
       `SELECT 
-        id,
-        crosstrade_date,
-        currency,
-        amount_received,
-        rate,
-        conversion_rate,
-        net_amount,
-        traded_with,
-        trade_link,
-        note
-       FROM crosstrades 
-       WHERE user_id = ?
-       ORDER BY crosstrade_date DESC`,
+        ct.id,
+        ct.crosstrade_date,
+        ct.currency,
+        ct.amount_received,
+        ct.rate,
+        ct.conversion_rate,
+        ct.net_amount,
+        ct.traded_with,
+        ct.trade_with_name,
+        ct.trade_link,
+        ct.crosstrade_via,
+        ct.traded,
+        ct.paid,
+        ct.note,
+        ba.name AS bot_account_name
+       FROM crosstrades ct
+       JOIN bot_accounts ba ON ct.bot_account_id = ba.id
+       WHERE ct.user_id = ?
+       ORDER BY ct.crosstrade_date DESC`,
       [session.user.id]
     );
 
@@ -190,6 +196,12 @@ export async function GET() {
         traded_with: trade.traded_with,
         rate: trade.rate,
         note: trade.note,
+        crosstrade_via: trade.crosstrade_via,
+        trade_with_name: trade.trade_with_name,
+        trade_link: trade.trade_link,
+        bot_account_name: trade.bot_account_name,
+        traded: trade.traded === 1 || trade.traded === true,
+        paid: trade.paid === 1 || trade.paid === true,
       });
 
       totalTrades++;
