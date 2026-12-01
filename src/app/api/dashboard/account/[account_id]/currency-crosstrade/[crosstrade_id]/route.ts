@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../../lib/initServer";
+import { initServer, db } from "../../../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../../auth/[...nextauth]/route";
 import { getCurrentDateTime } from "../../../../../../../utils/Variables/getDateTime.util";
@@ -539,6 +539,9 @@ export async function DELETE(
       // Optional: Prevent deletion of trades older than 30 days
       // Comment this out if you don't want this restriction
       if (daysDifference > 30) {
+        // Release the open transaction before returning, otherwise the pooled
+        // connection is handed back with locks still held (README §9).
+        await connection.rollback();
         return NextResponse.json(
           {
             success: false,

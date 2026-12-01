@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { getRedis } from "../../../../lib/Redis/redis";
 import { SINGLE_USER_CROSSTRADES_TTL } from "../../../../utils/Redis/redisTTL";
 import getCurrencyCrosstradeLogsRedisKeyAll from "../../../../utils/Redis/getCurrencyCrosstradeLogsRedisKeyAll";
+import { parsePagination } from "../../../../utils/Variables/pagination.util";
 
 interface UserCurrencyCrossTradeLog {
   id: string;
@@ -73,9 +74,8 @@ export async function GET(request: Request) {
     const redis = getRedis();
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const offset = (page - 1) * limit;
+    // TiDB rejects `LIMIT ?` / `OFFSET ?` (1210) — page values are clamped and inlined.
+    const { page, limit, offset } = parsePagination(searchParams);
 
     const from_bot_account_id = searchParams.get("from_bot_account_id");
     const to_bot_account_id = searchParams.get("to_bot_account_id");
@@ -149,9 +149,11 @@ export async function GET(request: Request) {
     }
 
     if (search && search.trim() !== "") {
+      // TiDB's default collation is utf8mb4_bin: LOWER() keeps the MySQL
+      // (case-insensitive) search behaviour after the Aiven -> TiDB move.
       whereClause +=
-        " AND (cct.traded_with LIKE ? OR cct.trade_with_name LIKE ?)";
-      const searchPattern = `%${search}%`;
+        " AND (LOWER(cct.traded_with) LIKE ? OR LOWER(cct.trade_with_name) LIKE ?)";
+      const searchPattern = `%${search.trim().toLowerCase()}%`;
       queryParams.push(searchPattern, searchPattern);
     }
 
@@ -201,8 +203,8 @@ export async function GET(request: Request) {
        JOIN bot_accounts to_ba ON cct.to_bot_account_id = to_ba.id
        ${whereClause}
        ORDER BY cct.crosstrade_date DESC
-       LIMIT ? OFFSET ?`,
-      [...queryParams, limit.toString(), offset.toString()]
+       LIMIT ${limit} OFFSET ${offset}`,
+      queryParams
     );
 
     // Filter options

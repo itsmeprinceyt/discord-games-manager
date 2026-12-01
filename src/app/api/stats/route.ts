@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../lib/initServer";
+import { initServer, db } from "../../../lib/Database/main.db";
 import { getRedis } from "../../../lib/Redis/redis";
 import getPublicStatsRedisKey from "../../../utils/Redis/getPublicStatsRedisKey";
 import { PUBLIC_STATS_TTL } from "../../../utils/Redis/redisTTL";

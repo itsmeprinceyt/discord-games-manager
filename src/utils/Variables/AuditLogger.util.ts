@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { initServer, db } from "../../lib/initServer";
+import { initServer, db } from "../../lib/Database/main.db";
 import { generateHexId } from "./generateHexID.util";
 import type {
   AuditActionType,

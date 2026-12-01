@@ -5,7 +5,7 @@ import NextAuth, {
   DefaultUser,
 } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import type { Pool } from "mysql2/promise";
 import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util";
 import bcrypt from "bcryptjs";
@@ -81,8 +81,8 @@ const authOptions: NextAuthOptions = {
 
           if (isEmail(identifier)) {
             const [rowsByEmail] = await pool.execute<any[]>(
-              "SELECT id, username, email, password_hash, created_at, updated_at FROM users WHERE email = ?",
-              [identifier]
+              "SELECT id, username, email, password_hash, created_at, updated_at FROM users WHERE LOWER(email) = ?",
+              [identifier.toLowerCase()]
             );
 
             if (Array.isArray(rowsByEmail) && rowsByEmail.length > 0) {
@@ -90,8 +90,8 @@ const authOptions: NextAuthOptions = {
             }
           } else {
             const [rowsByUsername] = await pool.execute<any[]>(
-              "SELECT id, username, email, password_hash, is_admin, is_banned, created_at, updated_at FROM users WHERE username = ?",
-              [identifier]
+              "SELECT id, username, email, password_hash, is_admin, is_banned, created_at, updated_at FROM users WHERE LOWER(username) = ?",
+              [identifier.toLowerCase()]
             );
 
             if (Array.isArray(rowsByUsername) && rowsByUsername.length > 0) {

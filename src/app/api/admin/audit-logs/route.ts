@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
+import { parsePagination } from "../../../../utils/Variables/pagination.util";
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,8 +24,12 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
+    // TiDB rejects `LIMIT ?` / `OFFSET ?` (1210) — page values are clamped and inlined.
+    const {
+      page: currentPage,
+      limit: itemsPerPage,
+      offset,
+    } = parsePagination(searchParams);
     const userId = searchParams.get("userId");
     const email = searchParams.get("email");
     const username = searchParams.get("username");
@@ -32,9 +37,6 @@ export async function GET(request: NextRequest) {
     const fromDate = searchParams.get("fromDate");
     const toDate = searchParams.get("toDate");
 
-    const currentPage = Math.max(1, page);
-    const itemsPerPage = Math.min(100, Math.max(1, limit));
-    const offset = (currentPage - 1) * itemsPerPage;
 
     await initServer();
     const pool = db();
@@ -42,19 +44,23 @@ export async function GET(request: NextRequest) {
     const whereConditions: string[] = [];
     const queryParams: any[] = [];
 
+    // audit_logs has no `user_id` column: the actor and the target are stored
+    // separately (actor_user_id / target_user_id).
     if (userId) {
-      whereConditions.push("user_id = ?");
-      queryParams.push(userId);
+      whereConditions.push("(actor_user_id = ? OR target_user_id = ?)");
+      queryParams.push(userId, userId);
     }
 
+    // TiDB's default collation is utf8mb4_bin: LOWER() preserves the MySQL
+    // case-insensitive search behaviour.
     if (email) {
-      whereConditions.push("actor_email LIKE ?");
-      queryParams.push(`%${email}%`);
+      whereConditions.push("LOWER(actor_email) LIKE ?");
+      queryParams.push(`%${email.trim().toLowerCase()}%`);
     }
 
     if (username) {
-      whereConditions.push("actor_name LIKE ?");
-      queryParams.push(`%${username}%`);
+      whereConditions.push("LOWER(actor_name) LIKE ?");
+      queryParams.push(`%${username.trim().toLowerCase()}%`);
     }
 
     if (action) {

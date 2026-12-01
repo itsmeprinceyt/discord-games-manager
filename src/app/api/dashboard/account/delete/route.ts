@@ -1,13 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../lib/initServer";
+import { initServer, db } from "../../../../../lib/Database/main.db";
 import { logAudit } from "../../../../../utils/Variables/AuditLogger.util";
 import { AuditActor } from "../../../../../types/Admin/AuditLogger/auditLogger.type";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../auth/[...nextauth]/route";
 import { isUserBanned } from "../../../../../utils/Variables/getUserBanned";
+import type { PoolConnection } from "mysql2/promise";
 
 export async function DELETE(request: NextRequest) {
+  let connection: PoolConnection | null = null;
+
   try {
     const session = await getServerSession(authOptions);
 
@@ -63,20 +66,50 @@ export async function DELETE(request: NextRequest) {
 
     const botAccountName = botAccount[0].name;
 
-    await pool.execute("DELETE FROM selected_bot WHERE bot_account_id = ?", [
-      botAccountId,
-    ]);
+    // Never rely on ON DELETE CASCADE: TiDB only enforces foreign keys from
+    // v6.6 with `foreign_key_checks = 1` (README §8), so every child row is
+    // deleted explicitly inside one short transaction (README §9).
+    connection = await pool.getConnection();
 
-    const [result] = await pool.execute<any>(
-      "DELETE FROM bot_accounts WHERE id = ? AND user_id = ?",
-      [botAccountId, session.user.id]
-    );
+    try {
+      await connection.beginTransaction();
 
-    if (result.affectedRows === 0) {
-      return NextResponse.json(
-        { error: "Failed to delete bot account" },
-        { status: 500 }
+      await connection.execute(
+        "DELETE FROM crosstrades WHERE bot_account_id = ?",
+        [botAccountId]
       );
+
+      await connection.execute(
+        `DELETE FROM currency_crosstrades
+         WHERE from_bot_account_id = ? OR to_bot_account_id = ?`,
+        [botAccountId, botAccountId]
+      );
+
+      await connection.execute(
+        "DELETE FROM selected_bot WHERE bot_account_id = ?",
+        [botAccountId]
+      );
+
+      const [result] = await connection.execute<any>(
+        "DELETE FROM bot_accounts WHERE id = ? AND user_id = ?",
+        [botAccountId, session.user.id]
+      );
+
+      if (result.affectedRows === 0) {
+        await connection.rollback();
+        return NextResponse.json(
+          { error: "Failed to delete bot account" },
+          { status: 500 }
+        );
+      }
+
+      await connection.commit();
+    } catch (dbError: unknown) {
+      await connection.rollback();
+      throw dbError;
+    } finally {
+      connection.release();
+      connection = null;
     }
 
     const actor: AuditActor = {
@@ -105,8 +138,9 @@ export async function DELETE(request: NextRequest) {
   } catch (error: unknown) {
     console.error("Bot account deletion error:", error);
 
+    // Match the numeric errno, not the message text (README §14).
     if (error instanceof Error) {
-      if (error.message.includes("foreign key constraint fails")) {
+      if ((error as { errno?: number }).errno === 1451) {
         return NextResponse.json(
           { error: "Cannot delete bot account due to existing references" },
           { status: 409 }

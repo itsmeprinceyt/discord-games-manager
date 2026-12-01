@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../lib/initServer";
+import { initServer, db } from "../../../../../lib/Database/main.db";
 import { getCurrentDateTime } from "../../../../../utils/Variables/getDateTime.util";
 import { generateHexId } from "../../../../../utils/Variables/generateHexID.util";
 import { logAudit } from "../../../../../utils/Variables/AuditLogger.util";

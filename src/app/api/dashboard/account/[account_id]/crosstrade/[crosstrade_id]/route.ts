@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../../lib/initServer";
+import { initServer, db } from "../../../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../../auth/[...nextauth]/route";
 import { getCurrentDateTime } from "../../../../../../../utils/Variables/getDateTime.util";
@@ -214,6 +214,31 @@ export async function PUT(
       );
     }
 
+    // DECIMAL(24,16) holds 8 integer digits; NULL for INR rows. Anything
+    // outside the range must be a 400, not a TiDB 1264 out-of-range error.
+    const normalizedConversionRate =
+      conversion_rate === undefined ||
+      conversion_rate === null ||
+      (conversion_rate as unknown) === ""
+        ? null
+        : Number(conversion_rate);
+
+    if (
+      normalizedConversionRate !== null &&
+      (!Number.isFinite(normalizedConversionRate) ||
+        normalizedConversionRate <= 0 ||
+        normalizedConversionRate >= 1e8)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Conversion rate must be greater than 0 and smaller than 100000000",
+        },
+        { status: 400 }
+      );
+    }
+
     const now = getCurrentDateTime();
     connection = await pool.getConnection();
 
@@ -247,15 +272,16 @@ export async function PUT(
         currency,
         crosstrade_via,
         amount_received,
-        rate,
-        Number(conversion_rate),
-        net_amount,
-        traded_with,
-        trade_with_name,
-        trade_link,
-        traded,
-        paid,
-        note,
+        // mysql2 throws on `undefined` bind parameters (README §5.2).
+        rate ?? null,
+        normalizedConversionRate,
+        net_amount ?? null,
+        traded_with ?? null,
+        trade_with_name ?? null,
+        trade_link ?? null,
+        traded ?? true,
+        paid ?? true,
+        note ?? null,
         now,
         tradeId,
         session.user.id,
@@ -458,6 +484,9 @@ export async function DELETE(
       // Optional: Prevent deletion of trades older than 30 days
       // Comment this out if you don't want this restriction
       if (daysDifference > 30) {
+        // Release the open transaction before returning, otherwise the pooled
+        // connection is handed back with locks still held (README §9).
+        await connection.rollback();
         return NextResponse.json(
           {
             success: false,

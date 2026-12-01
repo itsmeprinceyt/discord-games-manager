@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../app/api/auth/[...nextauth]/route";
-import { initServer, db } from "../../lib/initServer";
+import { initServer, db } from "../../lib/Database/main.db";
 
 /**
  * Checks if the current user is banned by querying the database using session.user.id

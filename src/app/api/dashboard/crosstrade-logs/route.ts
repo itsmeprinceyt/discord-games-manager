@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { getRedis } from "../../../../lib/Redis/redis";
 import getCrosstradeLogsRedisKey from "../../../../utils/Redis/getCrosstradeLogsRedisKey";
 import { CROSSTRADE_LOGS_TTL } from "../../../../utils/Redis/redisTTL";
+import { parsePagination } from "../../../../utils/Variables/pagination.util";
 
 interface UserCrossTradeLog {
   id: string;
@@ -68,9 +69,8 @@ export async function GET(request: Request) {
     const redis = getRedis();
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
-    const offset = (page - 1) * limit;
+    // TiDB rejects `LIMIT ?` / `OFFSET ?` (1210) — page values are clamped and inlined.
+    const { page, limit, offset } = parsePagination(searchParams);
 
     const bot_account_id = searchParams.get("bot_account_id");
     const start_date = searchParams.get("start_date");
@@ -130,9 +130,11 @@ export async function GET(request: Request) {
     }
 
     if (search && search.trim() !== "") {
+      // TiDB's default collation is utf8mb4_bin: LOWER() keeps the MySQL
+      // (case-insensitive) search behaviour after the Aiven -> TiDB move.
       whereClause +=
-        " AND (ct.traded_with LIKE ? OR ct.trade_with_name LIKE ?)";
-      const searchPattern = `%${search}%`;
+        " AND (LOWER(ct.traded_with) LIKE ? OR LOWER(ct.trade_with_name) LIKE ?)";
+      const searchPattern = `%${search.trim().toLowerCase()}%`;
       queryParams.push(searchPattern, searchPattern);
     }
 
@@ -176,8 +178,8 @@ export async function GET(request: Request) {
        JOIN bot_accounts ba ON ct.bot_account_id = ba.id
        ${whereClause}
        ORDER BY ct.crosstrade_date DESC, ct.created_at DESC
-       LIMIT ? OFFSET ?`,
-      [...queryParams, limit.toString(), offset.toString()]
+       LIMIT ${limit} OFFSET ${offset}`,
+      queryParams
     );
 
     const [botAccounts] = await pool.execute<any[]>(

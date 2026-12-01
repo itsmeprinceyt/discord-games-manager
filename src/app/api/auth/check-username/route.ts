@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import prepareUsername from "../../../../utils/Validator/PrepareUsername.util";
 
 export async function POST(request: NextRequest) {
@@ -48,8 +48,8 @@ export async function POST(request: NextRequest) {
     const pool = db();
 
     const [existingUsers] = await pool.execute<any[]>(
-      "SELECT id FROM users WHERE username = ?",
-      [preparedUsername]
+      "SELECT id FROM users WHERE LOWER(username) = ?",
+      [preparedUsername.toLowerCase()]
     );
 
     const isAvailable = !(

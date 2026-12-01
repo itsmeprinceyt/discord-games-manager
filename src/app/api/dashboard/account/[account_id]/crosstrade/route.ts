@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../lib/initServer";
+import { initServer, db } from "../../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../auth/[...nextauth]/route";
 import { generateHexId } from "../../../../../../utils/Variables/generateHexID.util";
@@ -351,6 +351,18 @@ export async function POST(request: NextRequest) {
     `,
       [bot_account_id, session.user.id]
     );
+
+    if (!Array.isArray(accountOwnership) || accountOwnership.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Bot account not found or you don't have permission to access it",
+        },
+        { status: 403 }
+      );
+    }
+
     const accountName = accountOwnership[0].account_name;
 
     const dateObj = new Date(crosstrade_date);
@@ -395,6 +407,31 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error: "Conversion rate is required and must be positive for USD",
+        },
+        { status: 400 }
+      );
+    }
+
+    // DECIMAL(24,16) only holds 8 integer digits; anything larger would be
+    // rejected by TiDB with 1264 (out of range) instead of a clean 400.
+    const normalizedConversionRate =
+      conversion_rate === undefined ||
+      conversion_rate === null ||
+      (conversion_rate as unknown) === ""
+        ? null
+        : Number(conversion_rate);
+
+    if (
+      normalizedConversionRate !== null &&
+      (!Number.isFinite(normalizedConversionRate) ||
+        normalizedConversionRate <= 0 ||
+        normalizedConversionRate >= 1e8)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Conversion rate must be greater than 0 and smaller than 100000000",
         },
         { status: 400 }
       );
@@ -480,13 +517,13 @@ export async function POST(request: NextRequest) {
         crosstrade_via,
         amount_received,
         normalizedRate,
-        Number(conversion_rate),
-        net_amount,
-        traded_with,
-        trade_with_name,
-        trade_link,
-        traded,
-        paid,
+        normalizedConversionRate,
+        net_amount ?? null,
+        traded_with ?? null,
+        trade_with_name ?? null,
+        trade_link ?? null,
+        traded ?? true,
+        paid ?? true,
         note,
         now,
         now,

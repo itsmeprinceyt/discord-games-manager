@@ -1,10 +1,30 @@
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../lib/initServer";
+import { initServer, db } from "../../../lib/Database/main.db";
 import { getRedis } from "../../../lib/Redis/redis";
 import { getCurrentDateTime } from "../../../utils/Variables/getDateTime.util";
 import getHeartbeatRedisKey from "../../../utils/Redis/getHeartbeatRedisKey";
 import { REDIS_HEARTBEAT_TTL } from "../../../utils/Redis/redisTTL";
 import { HeartbeatResponseDTO } from "../../../types/DTO/Heartbeat.DTO";
+
+/**
+ * DDL is a real distributed job on TiDB (README §11), so the heartbeat table
+ * is created once per process instead of on every health-check request.
+ */
+let heartbeatTableReady = false;
+
+async function ensureHeartbeatTable(pool: ReturnType<typeof db>) {
+  if (heartbeatTableReady) return;
+
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS heartbeat (
+        id INT PRIMARY KEY AUTO_INCREMENT,
+        timestamp VARCHAR(30) DEFAULT NULL,
+        service VARCHAR(50)
+    )
+  `);
+
+  heartbeatTableReady = true;
+}
 
 /**
  * @brief Health check endpoint to keep MySQL and Redis connections active
@@ -23,13 +43,7 @@ export async function GET(): Promise<NextResponse> {
     const redis = getRedis();
     const now = getCurrentDateTime();
     await pool.query("SELECT 1");
-    await pool.execute(`
-            CREATE TABLE IF NOT EXISTS heartbeat (
-                id INT PRIMARY KEY AUTO_INCREMENT,
-                timestamp VARCHAR(30) DEFAULT NULL,
-                service VARCHAR(50)
-            )
-        `);
+    await ensureHeartbeatTable(pool);
 
     await pool.execute(
       "INSERT INTO heartbeat (service, timestamp) VALUES (?, ?)",
