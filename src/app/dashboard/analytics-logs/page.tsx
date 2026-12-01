@@ -635,7 +635,7 @@ export default function AnalyticsLogs() {
                     key={option.mode}
                     type="button"
                     onClick={() => setDistributionMode(option.mode)}
-                    className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                    className={`cursor-pointer select-none rounded-md px-2.5 py-1 text-xs transition-colors ${
                       distributionMode === option.mode
                         ? "bg-stone-800 text-white"
                         : "text-stone-400 hover:text-stone-200"
