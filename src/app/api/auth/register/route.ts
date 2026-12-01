@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import bcrypt from "bcryptjs";
 import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util";
 import { generateHexId } from "../../../../utils/Variables/generateHexID.util";
@@ -22,7 +22,9 @@ export async function POST(request: NextRequest) {
     }
 
     const trimmedUsername = username.trim();
-    const trimmedEmail = email.trim();
+    // Store emails lower-cased: TiDB's default collation is utf8mb4_bin, so
+    // `email = ?` would no longer match a differently-cased address (README §6).
+    const trimmedEmail = email.trim().toLowerCase();
     const trimmedPassword = password.trim();
 
     if (!trimmedUsername || !trimmedEmail || !trimmedPassword) {
@@ -68,8 +70,8 @@ export async function POST(request: NextRequest) {
     const now = getCurrentDateTime();
 
     const [existingUsers] = await pool.execute<any[]>(
-      "SELECT id FROM users WHERE email = ? OR username = ?",
-      [trimmedEmail, preparedUsername],
+      "SELECT id FROM users WHERE LOWER(email) = ? OR LOWER(username) = ?",
+      [trimmedEmail, preparedUsername.toLowerCase()],
     );
 
     if (Array.isArray(existingUsers) && existingUsers.length > 0) {

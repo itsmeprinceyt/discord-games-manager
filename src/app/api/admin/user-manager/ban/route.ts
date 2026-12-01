@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../lib/initServer";
+import { initServer, db } from "../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../auth/[...nextauth]/route";
 import { logAudit } from "../../../../../utils/Variables/AuditLogger.util";

@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any*/
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../../lib/initServer";
 import { getCurrentDateTime } from "../../../../../../../utils/Variables/getDateTime.util";
 import { generateHexId } from "../../../../../../../utils/Variables/generateHexID.util";
 import { getServerSession } from "next-auth";
@@ -9,6 +8,7 @@ import { AuditActor } from "../../../../../../../types/Admin/AuditLogger/auditLo
 import { logAudit } from "../../../../../../../utils/Variables/AuditLogger.util";
 import { invalidateUserCache } from "../../../../../../../utils/Redis/invalidateUserRedisData";
 import { isUserBanned } from "../../../../../../../utils/Variables/getUserBanned";
+import { db, initServer } from "../../../../../../../lib/Database/main.db";
 
 interface BlacklistUpdate {
   selectedBotId: string;
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     if (!session) {
       return NextResponse.json(
         { error: "Unauthorized - Please log in" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (banned) {
       return NextResponse.json(
         { error: "You are banned. Contact admin" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -47,21 +47,21 @@ export async function POST(request: NextRequest) {
     if (!botAccountId) {
       return NextResponse.json(
         { error: "Missing required field: botAccountId" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!Array.isArray(botIds)) {
       return NextResponse.json(
         { error: "botIds must be an array" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!Array.isArray(blacklistUpdates)) {
       return NextResponse.json(
         { error: "blacklistUpdates must be an array" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -72,13 +72,13 @@ export async function POST(request: NextRequest) {
     // Check if bot account exists and belongs to the user
     const [accountExists] = await pool.execute<any[]>(
       "SELECT id, name as account_name, user_id FROM bot_accounts WHERE id = ?",
-      [botAccountId]
+      [botAccountId],
     );
 
     if (!Array.isArray(accountExists) || accountExists.length === 0) {
       return NextResponse.json(
         { error: "Bot account not found" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     if (accountExists[0].user_id !== session.user.id) {
       return NextResponse.json(
         { error: "Unauthorized - You don't own this bot account" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
        FROM selected_bot sb
        JOIN bots b ON sb.name = b.name
        WHERE sb.bot_account_id = ?`,
-      [botAccountId]
+      [botAccountId],
     );
 
     const currentBotIds = currentSelectedBots.map((bot) => bot.bot_id);
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
     if (blacklistUpdates.length > 0) {
       for (const update of blacklistUpdates) {
         const botExists = currentSelectedBots.find(
-          (bot) => bot.selected_bot_id === update.selectedBotId
+          (bot) => bot.selected_bot_id === update.selectedBotId,
         );
 
         if (botExists) {
@@ -128,7 +128,7 @@ export async function POST(request: NextRequest) {
             `UPDATE selected_bot 
              SET blacklisted = ?, updated_at = ?
              WHERE id = ? AND bot_account_id = ?`,
-            [update.blacklisted, now, update.selectedBotId, botAccountId]
+            [update.blacklisted, now, update.selectedBotId, botAccountId],
           );
           changes.blacklist_updated++;
         }
@@ -146,17 +146,38 @@ export async function POST(request: NextRequest) {
           .map(() => "?")
           .join(",");
 
-        // First delete crosstrades associated with these selected_bots
-        await pool.execute(
-          `DELETE FROM crosstrades WHERE selected_bot_id IN (${deletePlaceholders})`,
-          selectedBotsToRemove
-        );
+        // Remove dependent rows explicitly instead of trusting ON DELETE
+        // CASCADE: TiDB only enforces foreign keys from v6.6 with
+        // `foreign_key_checks = 1` (README §8). One short transaction (§9).
+        const removalConnection = await pool.getConnection();
 
-        // Then delete the selected_bot records
-        await pool.execute(
-          `DELETE FROM selected_bot WHERE id IN (${deletePlaceholders})`,
-          selectedBotsToRemove
-        );
+        try {
+          await removalConnection.beginTransaction();
+
+          await removalConnection.execute(
+            `DELETE FROM crosstrades WHERE selected_bot_id IN (${deletePlaceholders})`,
+            selectedBotsToRemove,
+          );
+
+          await removalConnection.execute(
+            `DELETE FROM currency_crosstrades
+             WHERE from_selected_bot_id IN (${deletePlaceholders})
+                OR to_selected_bot_id IN (${deletePlaceholders})`,
+            [...selectedBotsToRemove, ...selectedBotsToRemove],
+          );
+
+          await removalConnection.execute(
+            `DELETE FROM selected_bot WHERE id IN (${deletePlaceholders})`,
+            selectedBotsToRemove,
+          );
+
+          await removalConnection.commit();
+        } catch (dbError: unknown) {
+          await removalConnection.rollback();
+          throw dbError;
+        } finally {
+          removalConnection.release();
+        }
 
         changes.crosstrades_deleted = true;
       }
@@ -169,7 +190,7 @@ export async function POST(request: NextRequest) {
         `SELECT id, name, currency_name, normal_days, weekend_days 
          FROM bots 
          WHERE id IN (${addPlaceholders})`,
-        botIdsToAdd
+        botIdsToAdd,
       );
 
       if (
@@ -178,7 +199,7 @@ export async function POST(request: NextRequest) {
       ) {
         return NextResponse.json(
           { error: "One or more bots not found" },
-          { status: 404 }
+          { status: 404 },
         );
       }
 
@@ -213,7 +234,7 @@ export async function POST(request: NextRequest) {
               null,
               null,
               now,
-            ]
+            ],
           );
 
           return {
@@ -225,7 +246,7 @@ export async function POST(request: NextRequest) {
             weekend_days: bot.weekend_days,
             blacklisted: false,
           };
-        })
+        }),
       );
     }
 
@@ -236,7 +257,7 @@ export async function POST(request: NextRequest) {
     ) {
       await pool.execute(
         "UPDATE bot_accounts SET updated_at = ? WHERE id = ?",
-        [now, botAccountId]
+        [now, botAccountId],
       );
     }
 
@@ -249,7 +270,7 @@ export async function POST(request: NextRequest) {
        FROM selected_bot sb
        JOIN bots b ON sb.name = b.name
        WHERE sb.bot_account_id = ?`,
-      [botAccountId]
+      [botAccountId],
     );
 
     const allBots = updatedSelectedBots.map((bot) => ({
@@ -313,7 +334,7 @@ export async function POST(request: NextRequest) {
       actor,
       "user_action",
       `@${actor.name} updated bots of account (${accountExists[0].account_name} - #${botAccountId}) - ${message}`,
-      auditDetails
+      auditDetails,
     );
 
     return NextResponse.json(
@@ -327,7 +348,7 @@ export async function POST(request: NextRequest) {
           bot_account_updated_at: now,
         },
       },
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error: unknown) {
     console.error("Error updating selected bots:", error);
@@ -336,14 +357,14 @@ export async function POST(request: NextRequest) {
       if (error.message.includes("foreign key constraint")) {
         return NextResponse.json(
           { error: "Invalid bot account or bot reference" },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
       if (error.message.includes("Duplicate entry")) {
         return NextResponse.json(
           { error: "Bot already selected for this account" },
-          { status: 409 }
+          { status: 409 },
         );
       }
     }
@@ -354,7 +375,7 @@ export async function POST(request: NextRequest) {
         error: "Internal server error",
         message: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

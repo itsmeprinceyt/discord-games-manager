@@ -41,7 +41,17 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
-        setError("Invalid credentials");
+        const genericCodes = [
+          "CredentialsSignin",
+          "Configuration",
+          "AccessDenied",
+        ];
+
+        setError(
+          genericCodes.includes(result.error)
+            ? "Invalid credentials"
+            : result.error,
+        );
       } else {
         router.push(callbackUrl);
         router.refresh();

@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Pool } from "mysql2/promise";
 import { createIndexStatements, dropIndexStatements } from "./Index/Indexing";
+import { reportIndexUsage } from "./index.usage.db";
 import { getProduction } from "../../utils/Variables/getProduction.util";
 
-const manualSkipIndexing: boolean = true;
+const manualSkipIndexing: boolean = false;
 
 /**
  * @brief Checks if a specific index exists in the current database schema.
@@ -15,7 +16,7 @@ const manualSkipIndexing: boolean = true;
 async function indexExists(
   connection: Pool,
   tableName: string,
-  indexName: string
+  indexName: string,
 ): Promise<boolean> {
   const [rows] = await connection.query(
     `SELECT COUNT(*) as count
@@ -23,57 +24,9 @@ async function indexExists(
      WHERE table_schema = DATABASE()
      AND table_name = ?
      AND index_name = ?`,
-    [tableName, indexName]
+    [tableName, indexName],
   );
   return (rows as any)[0].count > 0;
-}
-
-/**
- * @brief Logs all indexes in the current database schema that have recorded **zero usage**
- * according to MySQL's `performance_schema.table_io_waits_summary_by_index_usage`.
- *
- * - Skips the PRIMARY index.
- * - Requires `performance_schema` to be enabled in MySQL.
- */
-async function logUnusedIndexes(connection: Pool) {
-  console.log("[INDEX - CHECKING] Detecting unused indexes");
-
-  try {
-    const [unusedRows] = await connection.query(
-      `
-      SELECT 
-      s.TABLE_NAME AS table_name,
-      s.INDEX_NAME AS index_name,
-      COALESCE(stat.COUNT_STAR, 0) AS usage_count
-      FROM information_schema.statistics s
-      LEFT JOIN performance_schema.table_io_waits_summary_by_index_usage stat
-      ON stat.OBJECT_SCHEMA = s.TABLE_SCHEMA
-      AND stat.OBJECT_NAME = s.TABLE_NAME
-      AND stat.INDEX_NAME = s.INDEX_NAME
-      WHERE s.TABLE_SCHEMA = DATABASE()
-      AND s.INDEX_NAME != 'PRIMARY'
-      ORDER BY s.TABLE_NAME, s.INDEX_NAME;
-      `
-    );
-
-    const unusedIndexes = (unusedRows as any[]).filter(
-      (row) => row.usage_count === 0
-    );
-
-    if (unusedIndexes.length > 0) {
-      console.warn("[INDEX] Unused indexes detected:");
-      unusedIndexes.forEach((row) => {
-        console.warn(`  - ${row.table_name}.${row.index_name} → not used`);
-      });
-    } else {
-      console.log("[INDEX] No unused indexes detected.");
-    }
-  } catch (err: any) {
-    console.error(
-      "[INDEX] Failed to detect unused indexes:",
-      err.message || err
-    );
-  }
 }
 
 /**
@@ -90,7 +43,7 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
   const skipIndexing = getProduction() ? false : manualSkipIndexing;
   if (skipIndexing) {
     console.log(
-      "[INDEX - SKIPPED] Indexing is disabled via 'manualSkipIndexing' flag."
+      "[INDEX - SKIPPED] Indexing is disabled via 'manualSkipIndexing' flag.",
     );
     return;
   }
@@ -102,9 +55,9 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
     for (const dropStmt of dropIndexStatements) {
       try {
         await connection.query(dropStmt);
-        console.log(`[INDEX - DROP] ⚠️ ${dropStmt}`);
+        console.log(`[INDEX - DROP] </> ${dropStmt}`);
       } catch (err: any) {
-        console.warn(`[INDEX - DROP] ❌ [ ${dropStmt} ] :`, err.message || err);
+        console.warn(`[INDEX - DROP] [ ${dropStmt} ] :`, err.message || err);
       }
     }
   }
@@ -122,7 +75,7 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
       if (await indexExists(connection, tableName, indexName)) {
         skippedCount++;
         console.log(
-          `[INDEX - SKIP] Index ${indexName} already exists on ${tableName}.`
+          `[INDEX - SKIP] ➤ Index ${indexName} already exists on ${tableName}.`,
         );
         continue;
       }
@@ -131,15 +84,15 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
     try {
       await connection.query(createStmt);
       createdCount++;
-      console.log(`[INDEX] ✅ ${createStmt}`);
+      console.log(`[INDEX] >_ ${createStmt}`);
     } catch (err: any) {
-      console.warn(`[INDEX] ⚠️ [ ${createStmt} ] :`, err.message || err);
+      console.warn(`[INDEX] [ ${createStmt} ] :`, err.message || err);
     }
   }
 
   if (isProduction && createdCount === 0 && skippedCount > 0) {
-    console.log("[INDEX - SKIP] All indexes already exist in production.");
+    console.log("[INDEX - SKIP] ➤ All indexes already exist in production.");
   }
 
-  await logUnusedIndexes(connection);
+  await reportIndexUsage(connection);
 }

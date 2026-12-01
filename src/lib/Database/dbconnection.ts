@@ -64,7 +64,12 @@ export async function ensureDatabaseExists() {
     const [rows] = await connection.query("SHOW DATABASES LIKE ?", [dbName]);
 
     if ((rows as any[]).length === 0) {
-      await connection.query(`CREATE DATABASE \`${dbName}\``);
+      // Pin the collation explicitly: TiDB's server default is utf8mb4_bin,
+      // MySQL 8's is utf8mb4_0900_ai_ci. Being explicit keeps behaviour
+      // identical across both servers (README §6).
+      await connection.query(
+        `CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`
+      );
       console.log(`[DB - CREATE] >_ Database '${dbName}' created`);
     } else {
       console.log(`[DB - SKIP] ➤ Database '${dbName}' already exists`);

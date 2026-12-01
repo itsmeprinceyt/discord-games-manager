@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../../lib/initServer";
+import { initServer, db } from "../../../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../../auth/[...nextauth]/route";
 import { getCurrentDateTime } from "../../../../../../../utils/Variables/getDateTime.util";
@@ -13,7 +13,7 @@ import { isUserBanned } from "../../../../../../../utils/Variables/getUserBanned
 
 export async function PUT(
   request: NextRequest,
-  context: { params: Promise<{ account_id: string; crosstrade_id: string }> }
+  context: { params: Promise<{ account_id: string; crosstrade_id: string }> },
 ) {
   let connection: PoolConnection | null = null;
 
@@ -23,7 +23,7 @@ export async function PUT(
     if (!session) {
       return NextResponse.json(
         { error: "Unauthorized - Please log in" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -31,7 +31,7 @@ export async function PUT(
     if (banned) {
       return NextResponse.json(
         { error: "You are banned. Contact admin" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -69,7 +69,7 @@ export async function PUT(
         console.error(`Missing required field: ${field}`);
         return NextResponse.json(
           { success: false, error: `Missing required field: ${field}` },
-          { status: 400 }
+          { status: 400 },
         );
       }
     }
@@ -87,7 +87,7 @@ export async function PUT(
       FROM crosstrades ct
       WHERE ct.id = ? AND ct.user_id = ? AND ct.bot_account_id = ?
     `,
-      [tradeId, session.user.id, accountId]
+      [tradeId, session.user.id, accountId],
     );
 
     if (!Array.isArray(existingTrade) || existingTrade.length === 0) {
@@ -97,7 +97,7 @@ export async function PUT(
           error:
             "Cross trade not found or you don't have permission to edit it",
         },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
@@ -110,7 +110,7 @@ export async function PUT(
         SELECT id FROM selected_bot 
         WHERE id = ? AND bot_account_id = ?
       `,
-        [bot_id, accountId]
+        [bot_id, accountId],
       );
 
       if (!Array.isArray(botValidation) || botValidation.length === 0) {
@@ -119,7 +119,7 @@ export async function PUT(
             success: false,
             error: "Bot not found or does not belong to the specified account",
           },
-          { status: 404 }
+          { status: 404 },
         );
       }
       selectedBotId = bot_id;
@@ -130,7 +130,7 @@ export async function PUT(
       console.error("Invalid date format:", crosstrade_date);
       return NextResponse.json(
         { success: false, error: "Invalid date format" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -138,7 +138,7 @@ export async function PUT(
       console.error("Invalid amount_received:", amount_received);
       return NextResponse.json(
         { success: false, error: "Amount received must be a positive number" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -152,7 +152,7 @@ export async function PUT(
           success: false,
           error: "Net amount must be a positive number or null",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -168,7 +168,7 @@ export async function PUT(
           success: false,
           error: "Conversion rate is required and must be positive for USD",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -176,7 +176,7 @@ export async function PUT(
       console.error("Rate too long:", rate.length);
       return NextResponse.json(
         { success: false, error: "Rate must be 10 characters or less" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -184,7 +184,7 @@ export async function PUT(
       console.error("Traded_with too long:", traded_with.length);
       return NextResponse.json(
         { success: false, error: "Trader ID must be 36 characters or less" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -194,7 +194,7 @@ export async function PUT(
           success: false,
           error: "Trade with name must be 50 characters or less",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -202,7 +202,7 @@ export async function PUT(
       console.error("Trade link too long:", trade_link.length);
       return NextResponse.json(
         { success: false, error: "Trade link must be 100 characters or less" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -210,7 +210,32 @@ export async function PUT(
       console.error("Note too long:", note.length);
       return NextResponse.json(
         { success: false, error: "Note must be 250 characters or less" },
-        { status: 400 }
+        { status: 400 },
+      );
+    }
+
+    // DECIMAL(24,16) holds 8 integer digits; NULL for INR rows. Anything
+    // outside the range must be a 400, not a TiDB 1264 out-of-range error.
+    const normalizedConversionRate =
+      conversion_rate === undefined ||
+      conversion_rate === null ||
+      (conversion_rate as unknown) === ""
+        ? null
+        : Number(conversion_rate);
+
+    if (
+      normalizedConversionRate !== null &&
+      (!Number.isFinite(normalizedConversionRate) ||
+        normalizedConversionRate <= 0 ||
+        normalizedConversionRate >= 1e8)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Conversion rate must be greater than 0 and smaller than 100000000",
+        },
+        { status: 400 },
       );
     }
 
@@ -247,15 +272,16 @@ export async function PUT(
         currency,
         crosstrade_via,
         amount_received,
-        rate,
-        Number(conversion_rate),
-        net_amount,
-        traded_with,
-        trade_with_name,
-        trade_link,
-        traded,
-        paid,
-        note,
+        // mysql2 throws on `undefined` bind parameters (README §5.2).
+        rate ?? null,
+        normalizedConversionRate,
+        net_amount ?? null,
+        traded_with ?? null,
+        trade_with_name ?? null,
+        trade_link ?? null,
+        traded ?? true,
+        paid ?? true,
+        note ?? null,
         now,
         tradeId,
         session.user.id,
@@ -275,7 +301,7 @@ export async function PUT(
           updated_at = ?
           WHERE id = ? AND bot_account_id = ?
         `,
-          [selectedBotId, now, selectedBotId, accountId]
+          [selectedBotId, now, selectedBotId, accountId],
         );
       }
 
@@ -295,7 +321,7 @@ export async function PUT(
           updated_at = ?
           WHERE id = ? AND bot_account_id = ?
         `,
-          [oldSelectedBotId, now, oldSelectedBotId, accountId]
+          [oldSelectedBotId, now, oldSelectedBotId, accountId],
         );
       }
 
@@ -318,7 +344,7 @@ export async function PUT(
           crosstrade_id: tradeId,
           account_id: accountId,
           bot_id: selectedBotId,
-        }
+        },
       );
 
       return NextResponse.json(
@@ -330,7 +356,7 @@ export async function PUT(
             updated_at: now,
           },
         },
-        { status: 200 }
+        { status: 200 },
       );
     } catch (dbError: unknown) {
       if (connection) {
@@ -349,7 +375,7 @@ export async function PUT(
         message: error instanceof Error ? error.message : "Unknown error",
         details: error instanceof Error ? error.stack : undefined,
       },
-      { status: 500 }
+      { status: 500 },
     );
   } finally {
     if (connection) {
@@ -364,7 +390,7 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  context: { params: Promise<{ account_id: string; crosstrade_id: string }> }
+  context: { params: Promise<{ account_id: string; crosstrade_id: string }> },
 ) {
   let connection: PoolConnection | null = null;
 
@@ -378,7 +404,7 @@ export async function DELETE(
           success: false,
           error: "Unauthorized - Please log in",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -386,7 +412,7 @@ export async function DELETE(
     if (banned) {
       return NextResponse.json(
         { error: "You are banned. Contact admin" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -401,7 +427,7 @@ export async function DELETE(
           success: false,
           error: "Cross trade ID is required",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -426,7 +452,7 @@ export async function DELETE(
       LEFT JOIN bot_accounts ba ON ct.bot_account_id = ba.id
       WHERE ct.id = ? AND ct.user_id = ? AND ct.bot_account_id = ?
       `,
-      [tradeId, session.user.id, accountId]
+      [tradeId, session.user.id, accountId],
     );
 
     if (!Array.isArray(existingTrade) || existingTrade.length === 0) {
@@ -436,7 +462,7 @@ export async function DELETE(
           error:
             "Cross trade not found or you don't have permission to delete it",
         },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
@@ -447,33 +473,13 @@ export async function DELETE(
     try {
       await connection.beginTransaction();
 
-      // Validation 4: Optional - Check if trade is recent enough to delete
-      // You can adjust this based on your business rules
-      const tradeDate = new Date(tradeData.crosstrade_date);
-      const currentDate = new Date();
-      const daysDifference = Math.floor(
-        (currentDate.getTime() - tradeDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      // Optional: Prevent deletion of trades older than 30 days
-      // Comment this out if you don't want this restriction
-      if (daysDifference > 30) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Cannot delete trades older than 30 days. Contact admin",
-          },
-          { status: 403 }
-        );
-      }
-
       // Delete the cross trade
       const [deleteResult] = await connection.execute(
         `
         DELETE FROM crosstrades 
         WHERE id = ? AND user_id = ? AND bot_account_id = ?
         `,
-        [tradeId, session.user.id, accountId]
+        [tradeId, session.user.id, accountId],
       );
 
       // Check if delete was successful
@@ -491,7 +497,7 @@ export async function DELETE(
           FROM crosstrades 
           WHERE selected_bot_id = ? AND bot_account_id = ? AND id != ?
           `,
-          [tradeData.selected_bot_id, accountId, tradeId]
+          [tradeData.selected_bot_id, accountId, tradeId],
         );
 
         const latestDate =
@@ -509,7 +515,7 @@ export async function DELETE(
               updated_at = ?
           WHERE id = ? AND bot_account_id = ?
           `,
-          [latestDate, now, tradeData.selected_bot_id, accountId]
+          [latestDate, now, tradeData.selected_bot_id, accountId],
         );
       }
 
@@ -522,7 +528,7 @@ export async function DELETE(
           success: true,
           message: "Cross trade deleted successfully",
         },
-        { status: 200 }
+        { status: 200 },
       );
     } catch (dbError: unknown) {
       if (connection) {
@@ -540,7 +546,7 @@ export async function DELETE(
         error: "Failed to delete cross trade",
         message: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      { status: 500 },
     );
   } finally {
     if (connection) {

@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { isUserBanned } from "../../../../utils/Variables/getUserBanned";
+import { parsePagination } from "../../../../utils/Variables/pagination.util";
 
 export async function GET(request: NextRequest) {
   try {
@@ -32,12 +33,12 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
-
-    const currentPage = Math.max(1, page);
-    const itemsPerPage = Math.min(100, Math.max(1, limit));
-    const offset = (currentPage - 1) * itemsPerPage;
+    // TiDB rejects `LIMIT ?` / `OFFSET ?` (1210) — page values are clamped and inlined.
+    const {
+      page: currentPage,
+      limit: itemsPerPage,
+      offset,
+    } = parsePagination(searchParams);
 
     await initServer();
     const pool = db();
@@ -62,9 +63,8 @@ export async function GET(request: NextRequest) {
         u.updated_at
       FROM users u
       ORDER BY u.created_at DESC
-      LIMIT ? OFFSET ?
-      `,
-      [itemsPerPage, offset]
+      LIMIT ${itemsPerPage} OFFSET ${offset}
+      `
     );
 
     // For each user, fetch their bot accounts with selected bots (sorted A-Z)

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../../../lib/initServer";
+import { initServer, db } from "../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../auth/[...nextauth]/route";
 import { isUserBanned } from "../../../../../utils/Variables/getUserBanned";

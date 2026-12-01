@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
-import { initServer, db } from "../../../../../../lib/initServer";
+import { initServer, db } from "../../../../../../lib/Database/main.db";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../auth/[...nextauth]/route";
 import { getCurrentDateTime } from "../../../../../../utils/Variables/getDateTime.util";
@@ -62,8 +62,11 @@ export async function PUT(
       );
     }
 
+    // Distinguishes "field omitted" (keep the stored UID) from
+    // "field cleared" (set it to NULL).
+    const uidProvided = account_uid !== undefined && account_uid !== null;
     let trimmedUid: string | null = null;
-    if (account_uid !== undefined && account_uid !== null) {
+    if (uidProvided) {
       trimmedUid = account_uid.trim();
       if (trimmedUid && trimmedUid.length > 36) {
         return NextResponse.json(
@@ -112,8 +115,7 @@ export async function PUT(
 
     const now = getCurrentDateTime();
 
-    const finalUid =
-      trimmedUid !== undefined ? trimmedUid : existingAccount.account_uid;
+    const finalUid = uidProvided ? trimmedUid : existingAccount.account_uid;
 
     await pool.execute(
       `UPDATE bot_accounts 

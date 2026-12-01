@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { isUserBanned } from "../../../../utils/Variables/getUserBanned";
 import { authOptions } from "../../auth/[...nextauth]/route";
-import { db, initServer } from "../../../../lib/initServer";
+import { db, initServer } from "../../../../lib/Database/main.db";
 
 /** Convert a stored date string into a comparable timestamp. */
 function toTs(iso: string | null): number {

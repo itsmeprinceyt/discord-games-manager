@@ -1,5 +1,5 @@
 import { ensureDatabaseExists, createPool } from "./dbconnection";
-import { runMigrations } from "./migration-runner";
+import { runMigrations } from "./migration.runner.db";
 
 let poolInstance: ReturnType<typeof createPool> | null = null;
 

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
-import { initServer, db } from "../../../../lib/initServer";
+import { initServer, db } from "../../../../lib/Database/main.db";
 import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util";
 import { generateHexId } from "../../../../utils/Variables/generateHexID.util";
 import { logAudit } from "../../../../utils/Variables/AuditLogger.util";
@@ -221,16 +221,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (normal_days < 1 || normal_days > 30) {
+    // JSON bodies can carry strings or null here; a non-integer would reach
+    // TiDB as a double/NULL and fail the INT NOT NULL column.
+    const parsedNormalDays = Number(normal_days);
+    const parsedWeekendDays = Number(weekend_days);
+
+    if (
+      !Number.isInteger(parsedNormalDays) ||
+      parsedNormalDays < 1 ||
+      parsedNormalDays > 30
+    ) {
       return NextResponse.json(
-        { error: "Normal days must be between 1 and 30" },
+        { error: "Normal days must be an integer between 1 and 30" },
         { status: 400 }
       );
     }
 
-    if (weekend_days < 0 || weekend_days > 7) {
+    if (
+      !Number.isInteger(parsedWeekendDays) ||
+      parsedWeekendDays < 0 ||
+      parsedWeekendDays > 7
+    ) {
       return NextResponse.json(
-        { error: "Weekend days must be between 0 and 7" },
+        { error: "Weekend days must be an integer between 0 and 7" },
         { status: 400 }
       );
     }
@@ -290,8 +303,8 @@ export async function POST(request: NextRequest) {
         trimmedCurrencyName,
         trimmedVoteLink,
         trimmedVoteLinkAlternate || null,
-        normal_days,
-        weekend_days,
+        parsedNormalDays,
+        parsedWeekendDays,
         now,
         now,
       ]

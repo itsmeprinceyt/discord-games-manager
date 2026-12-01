@@ -1,15 +1,18 @@
 -- Database User
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id CHAR(12) PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(120) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE,
     is_banned BOOLEAN NOT NULL DEFAULT FALSE,
-    todo TEXT NULL,
     created_at VARCHAR(30) NOT NULL,
-    updated_at VARCHAR(30) NULL
+    updated_at VARCHAR(30) NULL,
+    failed_login_attempts INT NOT NULL DEFAULT 0,
+    login_locked_until VARCHAR(30) DEFAULT NULL,
+    last_failed_login_at VARCHAR(30) DEFAULT NULL
 );
+-- Per-user notes
 CREATE TABLE IF NOT EXISTS user_notes (
     id CHAR(12) PRIMARY KEY,
     user_id CHAR(12) NOT NULL,
@@ -65,6 +68,7 @@ CREATE TABLE IF NOT EXISTS selected_bot (
     FOREIGN KEY (name) REFERENCES bots(name) ON DELETE CASCADE,
     FOREIGN KEY (currency_name) REFERENCES bots(currency_name) ON DELETE CASCADE
 );
+-- Currency -> INR / USD trades
 CREATE TABLE IF NOT EXISTS crosstrades (
     id CHAR(12) PRIMARY KEY,
     -- Relationships
@@ -92,6 +96,7 @@ CREATE TABLE IF NOT EXISTS crosstrades (
     FOREIGN KEY (bot_account_id) REFERENCES bot_accounts(id) ON DELETE CASCADE,
     FOREIGN KEY (selected_bot_id) REFERENCES selected_bot(id) ON DELETE CASCADE
 );
+-- Currency -> Currency trades
 CREATE TABLE IF NOT EXISTS currency_crosstrades (
     id CHAR(12) PRIMARY KEY,
     user_id CHAR(12) NOT NULL,
@@ -120,6 +125,7 @@ CREATE TABLE IF NOT EXISTS currency_crosstrades (
     FOREIGN KEY (to_bot_account_id) REFERENCES bot_accounts(id) ON DELETE CASCADE,
     FOREIGN KEY (to_selected_bot_id) REFERENCES selected_bot(id) ON DELETE CASCADE
 );
+-- Audit trail
 CREATE TABLE IF NOT EXISTS audit_logs (
     id CHAR(12) NOT NULL PRIMARY KEY,
     action_type ENUM(
