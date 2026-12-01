@@ -14,6 +14,7 @@ import {
   Target,
   Zap,
   Clock,
+  Activity,
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import axios from "axios";
@@ -233,6 +234,116 @@ function buildMonthChartData(monthData: MonthlyAnalytics): {
   return {
     series,
     futureFromIndex: isCurrentMonth ? Math.max(today.getDate() - 1, 0) : null,
+  };
+}
+
+/** Bucket sizes for the lifetime graph: 1 / 3 / 6 / 12 months. */
+const LIFETIME_BUCKETS = [
+  { months: 1, maxSpan: 24 },
+  { months: 3, maxSpan: 48 },
+  { months: 6, maxSpan: 96 },
+  { months: 12, maxSpan: Infinity },
+];
+
+const parseMonthCode = (code: string): { year: number; month: number } => {
+  const [yearText, monthText] = code.split("-");
+  return { year: Number(yearText), month: Number(monthText) - 1 };
+};
+
+const twoDigitYear = (year: number): string => String(year).slice(-2);
+
+/**
+ * Lifetime graph: spans the first to the last crosstrade and picks its own
+ * granularity, so a young account reads month by month while a multi-year
+ * account collapses into quarters, half years or years.
+ */
+function buildLifetimeChartData(monthly: MonthlyAnalytics[]): {
+  series: ChartPoint[];
+  months: number;
+  bucketMonths: number;
+  bucketLabel: string;
+  firstLabel: string;
+  lastLabel: string;
+  total: number;
+  trades: number;
+} | null {
+  if (monthly.length === 0) return null;
+
+  const sorted = [...monthly].sort((a, b) =>
+    a.month_code.localeCompare(b.month_code),
+  );
+  const first = parseMonthCode(sorted[0].month_code);
+  const last = parseMonthCode(sorted[sorted.length - 1].month_code);
+  const months = (last.year - first.year) * 12 + (last.month - first.month) + 1;
+  const bucketMonths =
+    LIFETIME_BUCKETS.find((bucket) => months <= bucket.maxSpan)?.months ?? 12;
+  const bucketCount = Math.ceil(months / bucketMonths);
+
+  const totalsByOffset = new Map<number, { value: number; trades: number }>();
+  sorted.forEach((month) => {
+    const parsed = parseMonthCode(month.month_code);
+    const offset =
+      (parsed.year - first.year) * 12 + (parsed.month - first.month);
+    const entry = totalsByOffset.get(offset) ?? { value: 0, trades: 0 };
+    entry.value += month.total_combined_inr;
+    entry.trades += month.trade_count;
+    totalsByOffset.set(offset, entry);
+  });
+
+  const series = Array.from({ length: bucketCount }, (_, index) => {
+    const startOffset = index * bucketMonths;
+    const endOffset = Math.min(startOffset + bucketMonths - 1, months - 1);
+    let value = 0;
+    let trades = 0;
+
+    for (let offset = startOffset; offset <= endOffset; offset++) {
+      const entry = totalsByOffset.get(offset);
+      if (!entry) continue;
+      value += entry.value;
+      trades += entry.trades;
+    }
+
+    const start = new Date(first.year, first.month + startOffset, 1);
+    const end = new Date(first.year, first.month + endOffset, 1);
+    const startMonth = MONTH_SHORT[start.getMonth()];
+    const endMonth = MONTH_SHORT[end.getMonth()];
+    const sameYear = start.getFullYear() === end.getFullYear();
+
+    const title =
+      startOffset === endOffset
+        ? `${MONTH_LONG[start.getMonth()]} ${start.getFullYear()}`
+        : sameYear
+          ? `${startMonth} – ${endMonth} ${start.getFullYear()}`
+          : `${startMonth} ${start.getFullYear()} – ${endMonth} ${end.getFullYear()}`;
+
+    return {
+      label:
+        bucketMonths >= 12
+          ? String(start.getFullYear())
+          : `${startMonth} '${twoDigitYear(start.getFullYear())}`,
+      value: Number(value.toFixed(2)),
+      title,
+      detail:
+        trades > 0
+          ? `${trades} ${trades === 1 ? "trade" : "trades"}`
+          : "No trades",
+    };
+  });
+
+  return {
+    series,
+    months,
+    bucketMonths,
+    bucketLabel:
+      bucketMonths === 12
+        ? "1 year"
+        : `${bucketMonths} ${bucketMonths === 1 ? "month" : "months"}`,
+    firstLabel: `${MONTH_SHORT[first.month]} ${first.year}`,
+    lastLabel: `${MONTH_SHORT[last.month]} ${last.year}`,
+    total: Number(
+      series.reduce((sum, point) => sum + point.value, 0).toFixed(2),
+    ),
+    trades: sorted.reduce((sum, month) => sum + month.trade_count, 0),
   };
 }
 
@@ -503,6 +614,10 @@ export default function AnalyticsLogs() {
     ? buildMonthChartData(selectedMonthData)
     : null;
 
+  const lifetimeChart = buildLifetimeChartData(
+    analytics?.monthly_analytics ?? [],
+  );
+
   const yearPeak = yearChartData.reduce<ChartPoint | null>(
     (peak, point) => (point.value > (peak?.value ?? 0) ? point : peak),
     null,
@@ -612,6 +727,43 @@ export default function AnalyticsLogs() {
             </p>
           </div>
         </div>
+
+        {/* Lifetime Earnings */}
+        {lifetimeChart && (
+          <div className="bg-black/30 border border-stone-800 rounded-lg p-4 mb-6">
+            <div className="flex flex-wrap items-end justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-lg font-medium text-white flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-stone-400" />
+                  Lifetime Earnings
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {lifetimeChart.firstLabel} – {lifetimeChart.lastLabel} ·{" "}
+                  {lifetimeChart.months}{" "}
+                  {lifetimeChart.months === 1 ? "month" : "months"} ·{" "}
+                  {lifetimeChart.trades}{" "}
+                  {lifetimeChart.trades === 1 ? "trade" : "trades"}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-stone-400">All time</p>
+                <p className="text-lg font-medium text-white">
+                  {formatCurrency(lifetimeChart.total)}
+                </p>
+              </div>
+            </div>
+
+            <SmoothAreaChart
+              data={lifetimeChart.series}
+              height={220}
+              minLabelWidth={48}
+              formatValue={(value) => formatCurrency(value)}
+              formatAxis={(value) => formatCompactCurrency(value)}
+              ariaLabel={`Lifetime earnings from ${lifetimeChart.firstLabel} to ${lifetimeChart.lastLabel}`}
+              emptyText="No trades logged yet"
+            />
+          </div>
+        )}
 
         {/* Currency Distribution and Trade Statistics */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">

@@ -27,6 +27,8 @@ export interface SmoothAreaChartProps {
   emptyText?: string;
   ariaLabel?: string;
   className?: string;
+  /** Minimum pixels per x label before labels start thinning out. */
+  minLabelWidth?: number;
 }
 
 const PADDING = { top: 12, right: 16, bottom: 24, left: 56 };
@@ -41,6 +43,7 @@ export default function SmoothAreaChart({
   emptyText = "No data for this period yet",
   ariaLabel = "Income chart",
   className = "",
+  minLabelWidth = 34,
 }: SmoothAreaChartProps) {
   const { ref, width } = useElementWidth<HTMLDivElement>();
   const [hovered, setHovered] = useState<number | null>(null);
@@ -82,7 +85,8 @@ export default function SmoothAreaChart({
   const areaPath = buildAreaPath(linePath, solidPoints, baselineY);
 
   const axisFormatter = formatAxis ?? formatValue;
-  const stride = plotWidth > 0 ? labelStride(data.length, plotWidth) : 1;
+  const stride =
+    plotWidth > 0 ? labelStride(data.length, plotWidth, minLabelWidth) : 1;
   const hoveredPoint = hovered !== null ? points[hovered] : null;
   const hoveredData = hovered !== null ? data[hovered] : null;
 
@@ -194,7 +198,12 @@ export default function SmoothAreaChart({
           )}
 
           {data.map((point, index) => {
-            if (index % stride !== 0) return null;
+            const showLabel =
+              index % stride === 0 ||
+              index === 0 ||
+              index === data.length - 1;
+
+            if (!showLabel) return null;
 
             return (
               <text
