@@ -268,8 +268,7 @@ export default function MassUpdateModal({
                 Mass Update
               </h2>
               <p className="text-sm text-stone-400 mt-1">
-                Edit balances across every account. Blacklisted accounts and
-                bots are excluded.
+                Edit balances across every account.
               </p>
             </div>
             <button
@@ -292,7 +291,7 @@ export default function MassUpdateModal({
                   Nothing to update
                 </h3>
                 <p className="text-stone-500 px-4">
-                  You have no accounts with editable (non-blacklisted) bots.
+                  You have no accounts with editable bots.
                 </p>
               </div>
             ) : (

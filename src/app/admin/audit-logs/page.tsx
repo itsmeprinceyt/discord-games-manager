@@ -10,7 +10,6 @@ import {
   X,
   Calendar,
   User,
-  Mail,
   Hash,
   Shield,
   AlertCircle,
@@ -55,6 +54,20 @@ const ACTION_TYPES = [
 
 const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50, 100];
 
+type AuditFilters = {
+  q: string;
+  action: string;
+  fromDate: string;
+  toDate: string;
+};
+
+const EMPTY_FILTERS: AuditFilters = {
+  q: "",
+  action: "",
+  fromDate: "",
+  toDate: "",
+};
+
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -74,14 +87,7 @@ export default function AuditLogsPage() {
     has_previous: false,
   });
 
-  const [filters, setFilters] = useState({
-    userId: "",
-    email: "",
-    username: "",
-    action: "",
-    fromDate: "",
-    toDate: "",
-  });
+  const [filters, setFilters] = useState<AuditFilters>(EMPTY_FILTERS);
 
   const toggleLogExpansion = (logId: string) => {
     setExpandedLogs((prev) => {
@@ -117,10 +123,7 @@ export default function AuditLogsPage() {
         params.append("page", page.toString());
         params.append("limit", itemsPerPage.toString());
 
-        if (filterParams.userId) params.append("userId", filterParams.userId);
-        if (filterParams.email) params.append("email", filterParams.email);
-        if (filterParams.username)
-          params.append("username", filterParams.username);
+        if (filterParams.q.trim()) params.append("q", filterParams.q.trim());
         if (filterParams.action) params.append("action", filterParams.action);
         if (filterParams.fromDate)
           params.append("fromDate", filterParams.fromDate);
@@ -148,8 +151,8 @@ export default function AuditLogsPage() {
   );
 
   const handleSearch = useCallback(
-    (field: "userId" | "email" | "username", value: string) => {
-      const updatedFilters = { ...filters, [field]: value };
+    (value: string) => {
+      const updatedFilters = { ...filters, q: value };
       setFilters(updatedFilters);
 
       if (searchTimerRef.current) {
@@ -158,13 +161,24 @@ export default function AuditLogsPage() {
 
       searchTimerRef.current = setTimeout(() => {
         fetchLogs(1, updatedFilters);
-      }, 500);
+      }, 350);
+    },
+    [filters, fetchLogs],
+  );
+
+  /** Enter / the clear button should not wait out the debounce. */
+  const searchNow = useCallback(
+    (nextFilters = filters) => {
+      if (searchTimerRef.current) {
+        clearTimeout(searchTimerRef.current);
+      }
+      fetchLogs(1, nextFilters);
     },
     [filters, fetchLogs],
   );
 
   const handleFilterChange = useCallback(
-    (field: string, value: string) => {
+    (field: keyof AuditFilters, value: string) => {
       const newFilters = { ...filters, [field]: value };
       setFilters(newFilters);
       fetchLogs(1, newFilters);
@@ -173,16 +187,11 @@ export default function AuditLogsPage() {
   );
 
   const clearFilters = useCallback(() => {
-    const emptyFilters = {
-      userId: "",
-      email: "",
-      username: "",
-      action: "",
-      fromDate: "",
-      toDate: "",
-    };
-    setFilters(emptyFilters);
-    fetchLogs(1, emptyFilters);
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+    }
+    setFilters(EMPTY_FILTERS);
+    fetchLogs(1, EMPTY_FILTERS);
   }, [fetchLogs]);
 
   const handlePageChange = useCallback(
@@ -279,6 +288,44 @@ export default function AuditLogsPage() {
     ];
   }, [pagination.total_pages, pagination.current_page]);
 
+  // Everything currently narrowing the list, as removable chips: an empty
+  // result should never leave the admin guessing which filter hid the rows.
+  const activeChips: { key: keyof AuditFilters; label: string; value: string }[] =
+    [];
+  if (filters.q.trim()) {
+    activeChips.push({ key: "q", label: "Search", value: filters.q.trim() });
+  }
+  if (filters.action) {
+    activeChips.push({
+      key: "action",
+      label: "Action",
+      value:
+        ACTION_TYPES.find((action) => action.value === filters.action)?.label ??
+        filters.action,
+    });
+  }
+  if (filters.fromDate) {
+    activeChips.push({
+      key: "fromDate",
+      label: "From",
+      value: filters.fromDate,
+    });
+  }
+  if (filters.toDate) {
+    activeChips.push({ key: "toDate", label: "To", value: filters.toDate });
+  }
+
+  const activeFilterCount = activeChips.length;
+  const invalidDateRange =
+    Boolean(filters.fromDate && filters.toDate) &&
+    filters.fromDate > filters.toDate;
+
+  const removeFilter = (key: keyof AuditFilters) => {
+    const updated = { ...filters, [key]: "" };
+    setFilters(updated);
+    searchNow(updated);
+  };
+
   return (
     <PageWrapper withSidebar sidebarRole="admin">
       <div className="min-h-screen p-4 md:p-6">
@@ -291,41 +338,36 @@ export default function AuditLogsPage() {
           </p>
         </div>
 
-        <div className="mb-6 space-y-4">
+        <div className="mb-6 space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-stone-500" />
               <input
                 type="text"
-                placeholder="Search by User ID..."
-                value={filters.userId}
-                onChange={(e) => handleSearch("userId", e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-stone-600 transition-colors"
+                placeholder="Search @username, email, action or user ID..."
+                value={filters.q}
+                onChange={(e) => handleSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    searchNow();
+                  }
+                }}
+                className="w-full pl-10 pr-10 py-2 bg-black/30 border border-stone-800 rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-stone-600 transition-colors"
               />
-            </div>
-            <div className="flex-1 relative">
-              <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-stone-500" />
-              <input
-                type="text"
-                placeholder="Search by Email..."
-                value={filters.email}
-                onChange={(e) => handleSearch("email", e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-stone-600 transition-colors"
-              />
-            </div>
-            <div className="flex-1 relative">
-              <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-stone-500" />
-              <input
-                type="text"
-                placeholder="Search by Username..."
-                value={filters.username}
-                onChange={(e) => handleSearch("username", e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-stone-600 transition-colors"
-              />
+              {filters.q && (
+                <button
+                  onClick={() => removeFilter("q")}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className={`px-4 py-2 rounded-lg border transition-colors flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-lg border transition-colors flex items-center justify-center gap-2 cursor-pointer ${
                 showFilters
                   ? "bg-stone-700 border-stone-600 text-white"
                   : "border-stone-800 text-stone-400 hover:bg-stone-900"
@@ -333,8 +375,50 @@ export default function AuditLogsPage() {
             >
               <Filter className="h-4 w-4" />
               Filters
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
+            {activeFilterCount > 0 && (
+              <button
+                onClick={clearFilters}
+                className="px-4 py-2 rounded-lg border border-stone-800 text-stone-400 hover:bg-stone-900 hover:text-white transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+                Clear
+              </button>
+            )}
           </div>
+
+          {activeChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {activeChips.map((chip) => (
+                <span
+                  key={chip.key}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-stone-700 bg-stone-900/60 px-3 py-1 text-xs text-stone-300"
+                >
+                  <span className="text-stone-500">{chip.label}:</span>
+                  <span className="max-w-64 truncate">{chip.value}</span>
+                  <button
+                    onClick={() => removeFilter(chip.key)}
+                    aria-label={`Remove ${chip.label} filter`}
+                    className="text-stone-500 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {invalidDateRange && (
+            <p className="flex items-center gap-2 text-xs text-amber-500">
+              <AlertCircle className="h-3.5 w-3.5" />
+              The From date is after the To date, so nothing can match.
+            </p>
+          )}
 
           {showFilters && (
             <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -342,7 +426,7 @@ export default function AuditLogsPage() {
                 <h3 className="text-white font-medium">Advanced Filters</h3>
                 <button
                   onClick={clearFilters}
-                  className="text-stone-400 hover:text-white transition-colors text-sm flex items-center gap-1"
+                  className="text-stone-400 hover:text-white transition-colors text-sm flex items-center gap-1 cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                   Clear all
@@ -358,7 +442,7 @@ export default function AuditLogsPage() {
                     onChange={(e) =>
                       handleFilterChange("action", e.target.value)
                     }
-                    className="w-full px-3 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors"
+                    className="w-full px-3 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors cursor-pointer"
                   >
                     {ACTION_TYPES.map((action) => (
                       <option key={action.value} value={action.value}>
@@ -379,7 +463,7 @@ export default function AuditLogsPage() {
                       onChange={(e) =>
                         handleFilterChange("fromDate", e.target.value)
                       }
-                      className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors"
+                      className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors cursor-pointer"
                     />
                   </div>
                 </div>
@@ -395,7 +479,7 @@ export default function AuditLogsPage() {
                       onChange={(e) =>
                         handleFilterChange("toDate", e.target.value)
                       }
-                      className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors"
+                      className="w-full pl-10 pr-4 py-2 bg-black/30 border border-stone-800 rounded-lg text-white focus:outline-none focus:border-stone-600 transition-colors cursor-pointer"
                     />
                   </div>
                 </div>
@@ -413,7 +497,7 @@ export default function AuditLogsPage() {
             <select
               value={pagination.items_per_page}
               onChange={handleItemsPerPageChange}
-              className="px-3 py-1 bg-black/30 border border-stone-800 rounded-lg text-white text-sm focus:outline-none focus:border-stone-600 transition-colors"
+              className="px-3 py-1 bg-black/30 border border-stone-800 rounded-lg text-white text-sm focus:outline-none focus:border-stone-600 transition-colors cursor-pointer"
             >
               {ITEMS_PER_PAGE_OPTIONS.map((option) => (
                 <option key={option} value={option}>
@@ -443,7 +527,19 @@ export default function AuditLogsPage() {
             <div className="bg-black/30 border border-stone-800 rounded-lg overflow-hidden">
               {logs.length === 0 ? (
                 <div className="text-center py-12 text-stone-500 text-sm sm:text-base">
-                  No audit logs found
+                  {activeFilterCount > 0 ? (
+                    <div className="space-y-3">
+                      <p>No audit logs match your filters.</p>
+                      <button
+                        onClick={clearFilters}
+                        className={`px-4 py-2 rounded-lg ${STONE_Button} text-stone-300 hover:text-white text-sm transition-colors cursor-pointer`}
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  ) : (
+                    "No audit logs found"
+                  )}
                 </div>
               ) : (
                 <div className="divide-y divide-stone-800 select-text">
