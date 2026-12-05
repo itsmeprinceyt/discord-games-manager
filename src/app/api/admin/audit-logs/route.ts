@@ -5,6 +5,21 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { parsePagination } from "../../../../utils/Variables/pagination.util";
 
+/**
+ * Admins type what they see: "@jhunjhun" for a username (stored bare in
+ * actor_name), mixed case, stray spaces. Normalising here keeps the search box
+ * free of rules the user would have to remember.
+ */
+function normalizeSearch(raw: string | null): string {
+  if (!raw) return "";
+  return raw.trim().replace(/^[@#]+/, "").replace(/\s+/g, " ").toLowerCase();
+}
+
+/** LIKE treats % and _ as wildcards, so a search for "50%" must not match everything. */
+function escapeLike(term: string): string {
+  return term.replace(/([\\%_])/g, "\\$1");
+}
+
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
@@ -36,6 +51,7 @@ export async function GET(request: NextRequest) {
     const action = searchParams.get("action");
     const fromDate = searchParams.get("fromDate");
     const toDate = searchParams.get("toDate");
+    const search = searchParams.get("q");
 
 
     await initServer();
@@ -53,14 +69,35 @@ export async function GET(request: NextRequest) {
 
     // TiDB's default collation is utf8mb4_bin: LOWER() preserves the MySQL
     // case-insensitive search behaviour.
-    if (email) {
-      whereConditions.push("LOWER(actor_email) LIKE ?");
-      queryParams.push(`%${email.trim().toLowerCase()}%`);
+    //
+    // One free-text box matching everything worth typing: the "@name" that is
+    // shown in the UI, an email, an action, a description, or a user id.
+    const searchTerm = normalizeSearch(search);
+    if (searchTerm) {
+      const like = `%${escapeLike(searchTerm)}%`;
+      whereConditions.push(
+        `(LOWER(actor_name) LIKE ?
+          OR LOWER(actor_email) LIKE ?
+          OR LOWER(description) LIKE ?
+          OR LOWER(action_type) LIKE ?
+          OR LOWER(COALESCE(actor_user_id, '')) LIKE ?
+          OR LOWER(COALESCE(target_user_id, '')) LIKE ?)`
+      );
+      queryParams.push(like, like, like, like, like, like);
     }
 
-    if (username) {
+    // Column-specific params are still honoured for callers that filter on one
+    // field, and get the same "@" normalisation as the free-text search.
+    const usernameTerm = normalizeSearch(username);
+    if (usernameTerm) {
       whereConditions.push("LOWER(actor_name) LIKE ?");
-      queryParams.push(`%${username.trim().toLowerCase()}%`);
+      queryParams.push(`%${escapeLike(usernameTerm)}%`);
+    }
+
+    const emailTerm = email?.trim().toLowerCase();
+    if (emailTerm) {
+      whereConditions.push("LOWER(actor_email) LIKE ?");
+      queryParams.push(`%${escapeLike(emailTerm)}%`);
     }
 
     if (action) {
@@ -68,14 +105,23 @@ export async function GET(request: NextRequest) {
       queryParams.push(action);
     }
 
+    // A <input type="date"> carries no time part, so the bounds are widened to
+    // whole days instead of stopping at midnight / starting past the morning.
     if (fromDate) {
       whereConditions.push("performed_at >= ?");
-      queryParams.push(fromDate);
+      queryParams.push(
+        /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? `${fromDate} 00:00:00` : fromDate
+      );
     }
 
     if (toDate) {
-      whereConditions.push("performed_at <= ?");
-      queryParams.push(toDate);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+        whereConditions.push("performed_at < DATE_ADD(?, INTERVAL 1 DAY)");
+        queryParams.push(`${toDate} 00:00:00`);
+      } else {
+        whereConditions.push("performed_at <= ?");
+        queryParams.push(toDate);
+      }
     }
 
     const whereClause =

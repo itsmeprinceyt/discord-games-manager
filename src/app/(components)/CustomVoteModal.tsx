@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   X,
   CoinsIcon,
@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ChevronRight,
   Bot,
-  Ban,
   Loader2,
 } from "lucide-react";
 import axios from "axios";
@@ -183,6 +182,13 @@ export default function CustomVoteModal({
   const [loadingAccounts, setLoadingAccounts] = useState<boolean>(false);
   const [voting, setVoting] = useState<boolean>(false);
 
+  // Blacklisted accounts (every bot blacklisted) are not votable, so they are
+  // never listed here at all.
+  const votableAccounts = useMemo(
+    () => accounts.filter(hasVotableBot),
+    [accounts],
+  );
+
   const fetchAccounts = useCallback(async () => {
     try {
       setLoadingAccounts(true);
@@ -219,8 +225,8 @@ export default function CustomVoteModal({
   // Persist on every change once a fetch has populated the modal.
   useEffect(() => {
     if (!isOpen || accounts.length === 0) return;
-    writeVotePick(toPick(accounts, selectedIds, selectedBots));
-  }, [isOpen, accounts, selectedIds, selectedBots]);
+    writeVotePick(toPick(votableAccounts, selectedIds, selectedBots));
+  }, [isOpen, accounts, selectedIds, selectedBots, votableAccounts]);
 
   /**
    * Applies an account tick and its bot ticks as one state change, so the two
@@ -303,8 +309,6 @@ export default function CustomVoteModal({
     });
   };
 
-  const votableAccounts = accounts.filter(hasVotableBot);
-
   const allSelected =
     votableAccounts.length > 0 && selectedIds.size === votableAccounts.length;
   const someSelected = selectedIds.size > 0 && !allSelected;
@@ -321,7 +325,7 @@ export default function CustomVoteModal({
     );
     setSelectedBots(
       Object.fromEntries(
-        accounts.map((account) => [
+        votableAccounts.map((account) => [
           account.id,
           selectAll
             ? new Set(votableBots(account).map((bot) => bot.name))
@@ -411,9 +415,11 @@ export default function CustomVoteModal({
               <Loader2 className="h-5 w-5 animate-spin" />
               <span className="text-sm">Loading accounts...</span>
             </div>
-          ) : accounts.length === 0 ? (
+          ) : votableAccounts.length === 0 ? (
             <div className="text-center py-10 text-stone-500 text-sm">
-              No accounts found
+              {accounts.length === 0
+                ? "No accounts found"
+                : "No votable accounts — blacklisted accounts and bots are excluded"}
             </div>
           ) : (
             <>
@@ -447,7 +453,7 @@ export default function CustomVoteModal({
 
               {/* Account List */}
               <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                {accounts.map((account) => {
+                {votableAccounts.map((account) => {
                   const isSelected = selectedIds.has(account.id);
                   const isExpanded = expandedIds.has(account.id);
                   const bots = votableBots(account);
@@ -455,7 +461,6 @@ export default function CustomVoteModal({
                   const ticksForAccount = bots.filter((bot) =>
                     ticks.has(bot.name),
                   ).length;
-                  const noneVotable = bots.length === 0;
 
                   return (
                     <div
@@ -469,8 +474,7 @@ export default function CustomVoteModal({
                       <div className="flex items-center gap-1 p-3">
                         <button
                           onClick={() => toggleExpanded(account.id)}
-                          disabled={noneVotable}
-                          className="p-1 rounded text-stone-500 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="p-1 rounded text-stone-500 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
                           aria-label={isExpanded ? "Hide bots" : "Show bots"}
                         >
                           {isExpanded ? (
@@ -482,8 +486,7 @@ export default function CustomVoteModal({
 
                         <button
                           onClick={() => toggleAccount(account)}
-                          disabled={noneVotable}
-                          className={`flex-1 flex items-center gap-3 text-left min-w-0 cursor-pointer disabled:cursor-not-allowed ${
+                          className={`flex-1 flex items-center gap-3 text-left min-w-0 cursor-pointer ${
                             isSelected ? "text-white" : "text-stone-400"
                           }`}
                         >
@@ -501,19 +504,15 @@ export default function CustomVoteModal({
                           <div className="flex-1 min-w-0">
                             <p className="text-sm truncate">{account.name}</p>
                             <p className="text-xs text-stone-600 truncate">
-                              {noneVotable
-                                ? "No votable bots"
-                                : `${ticksForAccount}/${bots.length} bot${
-                                    bots.length !== 1 ? "s" : ""
-                                  } selected`}
-                              {account.selected_bots.length > bots.length &&
-                                ` • ${account.selected_bots.length - bots.length} blacklisted`}
+                              {`${ticksForAccount}/${bots.length} bot${
+                                bots.length !== 1 ? "s" : ""
+                              } selected`}
                             </p>
                           </div>
                         </button>
                       </div>
 
-                      {isExpanded && !noneVotable && (
+                      {isExpanded && (
                         <div className="px-3 pb-3 animate-slideDown">
                           {isEmptyPick(account) && (
                             <p className="px-1 pb-2 text-xs text-amber-500/90">
@@ -581,16 +580,6 @@ export default function CustomVoteModal({
                     </div>
                   );
                 })}
-
-                {accounts.some((account) => !hasVotableBot(account)) && (
-                  <div className="flex items-start gap-2 px-3 py-2 text-xs text-stone-600">
-                    <Ban className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                    <span>
-                      Accounts with no active (non-blacklisted) bots cannot be
-                      voted.
-                    </span>
-                  </div>
-                )}
               </div>
             </>
           )}
