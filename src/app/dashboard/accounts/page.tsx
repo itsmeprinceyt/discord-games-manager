@@ -5,8 +5,6 @@ import {
   Gamepad2,
   ArrowRight,
   X,
-  AlertCircle,
-  Check,
   Trash,
   NotebookPen,
   AlertTriangle,
@@ -18,9 +16,11 @@ import {
   TriangleDashed,
   CircleDashed,
   Ban,
+  Layers,
 } from "lucide-react";
 import axios from "axios";
 import PageWrapper from "../../(components)/PageWrapper";
+import ChecklistItem from "../../(components)/ChecklistItem";
 import Link from "next/link";
 import {
   BLUE_Button,
@@ -37,17 +37,22 @@ import {
   formatDateTime,
 } from "../../../utils/main.util";
 import { BotAccountResponse } from "../../api/dashboard/account/route";
+import {
+  getAccountNameChecks,
+  getAccountNameError,
+  getAccountUidChecks,
+  getAccountUidError,
+} from "../../../utils/Validator/Account.util";
 import CountdownTimer from "../../(components)/CountdownTimer";
 import TodoModal from "../../(components)/DynamicComponent/TodoModal";
 import Loader from "../../(components)/Loader";
 import MarkdownRenderer from "../../(components)/MarkdownRenderer";
+import MassUpdateModal from "../../(components)/Balance/MassUpdateModal";
 
-// TODO: add in a file
 interface AddAccountFormData {
   name: string;
   account_uid: string;
 }
-
 function Tooltip({
   label,
   children,
@@ -92,6 +97,8 @@ export default function ManageAccounts() {
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   const [selectedBotName, setSelectedBotName] = useState<string>("");
 
+  const [showMassUpdateModal, setShowMassUpdateModal] =
+    useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [accountToDelete, setAccountToDelete] = useState<{
     id: string;
@@ -168,42 +175,16 @@ export default function ManageAccounts() {
   );
 
   const validateName = (value: string) => {
-    const trimmed = value.trim();
-
-    setFormChecks((prev) => ({
-      ...prev,
-      nameRequired: trimmed.length > 0,
-      nameMaxLength: trimmed.length <= 30,
-    }));
-
-    if (!trimmed) {
-      setFormErrors((prev) => ({ ...prev, name: "Account name is required" }));
-    } else if (trimmed.length > 30) {
-      setFormErrors((prev) => ({
-        ...prev,
-        name: "Account name must be 30 characters or less",
-      }));
-    } else {
-      setFormErrors((prev) => ({ ...prev, name: "" }));
-    }
+    setFormChecks((prev) => ({ ...prev, ...getAccountNameChecks(value) }));
+    setFormErrors((prev) => ({ ...prev, name: getAccountNameError(value) }));
   };
 
   const validateUid = (value: string) => {
-    const trimmed = value.trim();
-
-    setFormChecks((prev) => ({
+    setFormChecks((prev) => ({ ...prev, ...getAccountUidChecks(value) }));
+    setFormErrors((prev) => ({
       ...prev,
-      uidValidFormat: trimmed.length === 0 || trimmed.length <= 36,
+      account_uid: getAccountUidError(value),
     }));
-
-    if (trimmed && trimmed.length > 36) {
-      setFormErrors((prev) => ({
-        ...prev,
-        account_uid: "Account UID must not be above 36 characters",
-      }));
-    } else {
-      setFormErrors((prev) => ({ ...prev, account_uid: "" }));
-    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -333,37 +314,6 @@ export default function ManageAccounts() {
     setShowTodos(!showTodos);
   };
 
-  const ChecklistItem = ({
-    checked,
-    label,
-    error = false,
-  }: {
-    checked: boolean;
-    label: string;
-    error?: boolean;
-  }) => (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-              ? "text-yellow-400"
-              : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
-
   const isFormValid = () => {
     const trimmedName = formData.name.trim();
     const trimmedUid = formData.account_uid.trim();
@@ -384,7 +334,7 @@ export default function ManageAccounts() {
       <div className="min-h-screen p-4 md:p-6">
         {/* Header */}
         <div className="mb-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl md:text-3xl font-medium text-white mb-2">
                 Manage Accounts
@@ -393,13 +343,22 @@ export default function ManageAccounts() {
                 View and manage all your game accounts in one place
               </p>
             </div>
-            <button
-              onClick={handleAddAccount}
-              className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
-            >
-              <Plus className="h-4 w-4" />
-              Add New Account
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setShowMassUpdateModal(true)}
+                className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
+              >
+                <Layers className="h-4 w-4" />
+                Mass Update
+              </button>
+              <button
+                onClick={handleAddAccount}
+                className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
+              >
+                <Plus className="h-4 w-4" />
+                Add New Account
+              </button>
+            </div>
           </div>
         </div>
 
@@ -962,6 +921,13 @@ export default function ManageAccounts() {
           </div>
         )}
       </div>
+
+      <MassUpdateModal
+        accounts={accounts}
+        isOpen={showMassUpdateModal}
+        onClose={() => setShowMassUpdateModal(false)}
+        onUpdate={fetchAccounts}
+      />
 
       <TodoModal
         account_id={String(selectedBotId)}

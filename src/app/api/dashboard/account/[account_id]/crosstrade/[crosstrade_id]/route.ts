@@ -54,6 +54,8 @@ export async function PUT(
       traded,
       paid,
       note,
+      transaction_id,
+      sold_currencies,
       bot_id,
     } = body as CrossTradeRequestAPI;
 
@@ -214,6 +216,56 @@ export async function PUT(
       );
     }
 
+    const normalizedTransactionId =
+      typeof transaction_id === "string" && transaction_id.trim()
+        ? transaction_id.trim()
+        : null;
+
+    if (normalizedTransactionId && normalizedTransactionId.length > 100) {
+      console.error("Transaction ID too long:", normalizedTransactionId.length);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Transaction ID must be 100 characters or less",
+        },
+        { status: 400 },
+      );
+    }
+
+    // INT holds whole bot-currency units only; an out-of-range value must be a
+    // clean 400 instead of a TiDB 1264 (out of range) error.
+    const soldCurrenciesRaw = sold_currencies as
+      | string
+      | number
+      | null
+      | undefined;
+
+    const normalizedSoldCurrencies =
+      soldCurrenciesRaw === undefined ||
+      soldCurrenciesRaw === null ||
+      soldCurrenciesRaw === ""
+        ? null
+        : Number(soldCurrenciesRaw);
+
+    if (
+      normalizedSoldCurrencies !== null &&
+      (!Number.isInteger(normalizedSoldCurrencies) ||
+        normalizedSoldCurrencies <= 0 ||
+        normalizedSoldCurrencies > 2147483647)
+    ) {
+      console.error(
+        "Invalid sold_currencies:",
+        normalizedSoldCurrencies
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Currency amount must be a positive whole number",
+        },
+        { status: 400 },
+      );
+    }
+
     // DECIMAL(24,16) holds 8 integer digits; NULL for INR rows. Anything
     // outside the range must be a 400, not a TiDB 1264 out-of-range error.
     const normalizedConversionRate =
@@ -262,6 +314,8 @@ export async function PUT(
           traded = ?,
           paid = ?,
           note = ?,
+          transaction_id = ?,
+          sold_currencies = ?,
           updated_at = ?
         WHERE id = ? AND user_id = ? AND bot_account_id = ?
       `;
@@ -282,6 +336,8 @@ export async function PUT(
         traded ?? true,
         paid ?? true,
         note ?? null,
+        normalizedTransactionId,
+        normalizedSoldCurrencies,
         now,
         tradeId,
         session.user.id,

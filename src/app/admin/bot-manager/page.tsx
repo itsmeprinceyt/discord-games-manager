@@ -4,9 +4,6 @@ import Link from "next/link";
 import {
   Bot,
   Save,
-  X,
-  AlertCircle,
-  Check,
   ExternalLink,
   Calendar,
   Clock,
@@ -17,7 +14,9 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 import PageWrapper from "../../(components)/PageWrapper";
+import ChecklistItem from "../../(components)/ChecklistItem";
 import getAxiosErrorMessage from "@/utils/Variables/getAxiosError.util";
+import { isValidUrl } from "@/utils/Validator/Url.util";
 import {
   BLUE_Button,
   BLUE_Text,
@@ -30,38 +29,6 @@ import {
 import { formatDateTime } from "../../../utils/main.util";
 import Loader from "../../(components)/Loader";
 import EditBotModal from "../../(components)/BotManager/EditBotModal";
-
-
-interface ChecklistItemProps {
-  checked: boolean;
-  label: string;
-  error?: boolean;
-}
-
-function ChecklistItem({ checked, label, error = false }: ChecklistItemProps) {
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-              ? "text-yellow-400"
-              : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
-}
 
 export default function AddBotForm() {
   const [loading, setLoading] = useState(false);
@@ -374,15 +341,6 @@ export default function AddBotForm() {
       toast.error(errorMessage);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const isValidUrl = (url: string): boolean => {
-    try {
-      new URL(url);
-      return true;
-    } catch {
-      return false;
     }
   };
 

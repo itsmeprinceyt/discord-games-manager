@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Pool } from "mysql2/promise";
 import { createIndexStatements, dropIndexStatements } from "./Index/Indexing";
-import { reportIndexUsage } from "./index.usage.db";
 import { getProduction } from "../../utils/Variables/getProduction.util";
 
 const manualSkipIndexing: boolean = false;
@@ -35,8 +34,7 @@ async function indexExists(
  * **Behavior:**
  * - In **development** (`isProduction = false`): Drops all known indexes from `dropIndexStatements`, then recreates them from `createIndexStatements`.
  * - In **production** (`isProduction = true`): Only creates missing indexes. Skips dropping any existing ones.
- * - Logs the result of each operation, including which indexes were created, skipped, or failed.
- * - After index creation, automatically scans for **unused indexes** and logs them.
+ * - Logs the result of each operation, including which indexes were created or failed.
  * @param {boolean} isProduction - If true, indexes are only created (not dropped); if false, all are dropped and recreated.
  */
 export async function setupIndexes(connection: Pool, isProduction: boolean) {
@@ -74,9 +72,6 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
 
       if (await indexExists(connection, tableName, indexName)) {
         skippedCount++;
-        console.log(
-          `[INDEX - SKIP] ➤ Index ${indexName} already exists on ${tableName}.`,
-        );
         continue;
       }
     }
@@ -93,6 +88,4 @@ export async function setupIndexes(connection: Pool, isProduction: boolean) {
   if (isProduction && createdCount === 0 && skippedCount > 0) {
     console.log("[INDEX - SKIP] ➤ All indexes already exist in production.");
   }
-
-  await reportIndexUsage(connection);
 }

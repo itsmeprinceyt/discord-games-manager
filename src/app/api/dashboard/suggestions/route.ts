@@ -4,19 +4,8 @@ import { NextResponse } from "next/server";
 import { isUserBanned } from "../../../../utils/Variables/getUserBanned";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { db, initServer } from "../../../../lib/Database/main.db";
+import { safeTs } from "../../../../utils/Variables/dateInput.util";
 
-/** Convert a stored date string into a comparable timestamp. */
-function toTs(iso: string | null): number {
-  if (!iso) return NaN;
-  const t = new Date(iso).getTime();
-  return Number.isNaN(t) ? NaN : t;
-}
-
-/** Normalise a nullable timestamp to a sortable number (-Infinity for null/invalid). */
-function safeTs(iso: string | null): number {
-  const t = toTs(iso);
-  return Number.isNaN(t) ? -Infinity : t;
-}
 
 export async function GET(request: Request) {
   try {

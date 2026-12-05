@@ -14,7 +14,7 @@ export async function GET() {
     if (!session) {
       return NextResponse.json(
         { error: "Unauthorized - Please log in" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -48,12 +48,16 @@ export async function GET() {
         ct.traded,
         ct.paid,
         ct.note,
+        ct.transaction_id,
+        ct.sold_currencies,
+        sb.currency_name AS bot_currency_name,
         ba.name AS bot_account_name
        FROM crosstrades ct
+       JOIN selected_bot sb ON ct.selected_bot_id = sb.id
        JOIN bot_accounts ba ON ct.bot_account_id = ba.id
        WHERE ct.user_id = ?
        ORDER BY ct.crosstrade_date DESC`,
-      [session.user.id]
+      [session.user.id],
     );
 
     if (!crosstrades || crosstrades.length === 0) {
@@ -122,7 +126,7 @@ export async function GET() {
     processedTrades.forEach((trade: any) => {
       const date = new Date(trade.crosstrade_date);
       const monthYear = `${date.getFullYear()}-${String(
-        date.getMonth() + 1
+        date.getMonth() + 1,
       ).padStart(2, "0")}`;
       const monthName = date.toLocaleString("default", { month: "long" });
       const year_num = date.getFullYear();
@@ -196,10 +200,16 @@ export async function GET() {
         traded_with: trade.traded_with,
         rate: trade.rate,
         note: trade.note,
+        transaction_id: trade.transaction_id ?? null,
+        sold_currencies:
+          trade.sold_currencies === null || trade.sold_currencies === undefined
+            ? null
+            : Number(trade.sold_currencies),
         crosstrade_via: trade.crosstrade_via,
         trade_with_name: trade.trade_with_name,
         trade_link: trade.trade_link,
         bot_account_name: trade.bot_account_name,
+        bot_currency_name: trade.bot_currency_name,
         traded: trade.traded === 1 || trade.traded === true,
         paid: trade.paid === 1 || trade.paid === true,
       });
@@ -213,7 +223,7 @@ export async function GET() {
         total_usd_amount: Number(month.total_usd_amount.toFixed(2)),
         total_inr_amount: Number(month.total_inr_amount.toFixed(2)),
         total_usd_converted_to_inr: Number(
-          month.total_usd_converted_to_inr.toFixed(2)
+          month.total_usd_converted_to_inr.toFixed(2),
         ),
         total_combined_inr: Number(month.total_combined_inr.toFixed(2)),
         trades: month.trades.map((trade: any) => ({
@@ -236,7 +246,7 @@ export async function GET() {
         total_usd_amount: Number(year.total_usd_amount.toFixed(2)),
         total_inr_amount: Number(year.total_inr_amount.toFixed(2)),
         total_usd_converted_to_inr: Number(
-          year.total_usd_converted_to_inr.toFixed(2)
+          year.total_usd_converted_to_inr.toFixed(2),
         ),
         total_combined_inr: Number(year.total_combined_inr.toFixed(2)),
         average_trade_value_inr:
@@ -295,7 +305,7 @@ export async function GET() {
         success: false,
         error: error instanceof Error ? error.message : "Internal server error",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

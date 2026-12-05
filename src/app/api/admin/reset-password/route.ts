@@ -6,11 +6,12 @@ import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util
 import { logAudit } from "../../../../utils/Variables/AuditLogger.util";
 import { AuditActor } from "../../../../types/Admin/AuditLogger/auditLogger.type";
 import { getServerSession } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { isUserBanned } from "../../../../utils/Variables/getUserBanned";
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
+import { isValidEmail } from "../../../../utils/Validator/NextAuth.util";
+import { PASSWORD_REGEX } from "../../../../utils/Validator/Password.util";
+import { revokeAllUserSessions } from "../../../../utils/Auth/UserSession.util";
 
 const USER_COLUMNS = `
   id,
@@ -31,14 +32,14 @@ async function guard() {
   if (!session) {
     return NextResponse.json(
       { error: "Unauthorized - Please log in" },
-      { status: 401 }
+      { status: 401 },
     );
   }
 
   if (!session.user.is_admin) {
     return NextResponse.json(
       { error: "Forbidden - Admin access required" },
-      { status: 403 }
+      { status: 403 },
     );
   }
 
@@ -46,7 +47,7 @@ async function guard() {
   if (banned) {
     return NextResponse.json(
       { error: "You are banned. Contact admin" },
-      { status: 403 }
+      { status: 403 },
     );
   }
 
@@ -60,7 +61,7 @@ async function findUserByEmail(email: string) {
 
   const [rows] = await pool.execute<any[]>(
     `SELECT ${USER_COLUMNS} FROM users WHERE LOWER(email) = ? LIMIT 1`,
-    [email]
+    [email],
   );
 
   if (!Array.isArray(rows) || rows.length === 0) {
@@ -80,16 +81,20 @@ export async function GET(request: NextRequest) {
     const guarded = await guard();
     if (guarded instanceof NextResponse) return guarded;
 
-    const email = request.nextUrl.searchParams.get("email")?.trim().toLowerCase();
+    const { session } = guarded;
+    const email = request.nextUrl.searchParams
+      .get("email")
+      ?.trim()
+      .toLowerCase();
 
     if (!email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
 
-    if (!EMAIL_REGEX.test(email)) {
+    if (!isValidEmail(email)) {
       return NextResponse.json(
         { error: "Invalid email format" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -98,16 +103,22 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json(
         { error: "No user found with this email" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
-    return NextResponse.json({ success: true, data: user }, { status: 200 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: { ...user, is_self: user.id === session.user.id },
+      },
+      { status: 200 },
+    );
   } catch (error: unknown) {
     console.error("Reset password lookup error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -136,21 +147,21 @@ export async function POST(request: NextRequest) {
     if (!trimmedEmail || !trimmedPassword) {
       return NextResponse.json(
         { error: "Email and password are required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (trimmedPassword.length < 8) {
       return NextResponse.json(
         { error: "Password must be at least 8 characters long" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!PASSWORD_REGEX.test(trimmedPassword)) {
       return NextResponse.json(
         { error: "Password must contain at least one letter and one number" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -159,8 +170,21 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json(
         { error: "No user found with this email" },
-        { status: 404 }
+        { status: 404 },
       );
+    }
+
+    const isSelf = user.id === session.user.id;
+
+    // An admin may change their own password here. Keep this device signed
+    // in; every other session of theirs is still revoked.
+    let currentSessionId: string | undefined;
+    if (isSelf) {
+      const token = await getToken({
+        req: request,
+        secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
+      });
+      if (typeof token?.sid === "string") currentSessionId = token.sid;
     }
 
     await initServer();
@@ -176,7 +200,16 @@ export async function POST(request: NextRequest) {
               login_locked_until = NULL,
               last_failed_login_at = NULL
         WHERE id = ?`,
-      [passwordHash, now, user.id]
+      [passwordHash, now, user.id],
+    );
+
+    // A reset signs out every device, except the admin's own device when
+    // they are the account being changed.
+    const revokedSessions = await revokeAllUserSessions(
+      pool,
+      user.id,
+      "admin_password_reset",
+      currentSessionId,
     );
 
     const actor: AuditActor = {
@@ -188,31 +221,39 @@ export async function POST(request: NextRequest) {
     await logAudit(
       actor,
       "admin_action",
-      `@${actor.name} reset the password for @${user.username}`,
+      isSelf
+        ? `@${actor.name} changed their own password`
+        : `@${actor.name} reset the password for @${user.username}`,
       {
         target_user_id: user.id,
         target_username: user.username,
-      }
+        is_self: isSelf,
+        sessions_revoked: revokedSessions,
+      },
     );
 
     return NextResponse.json(
       {
         success: true,
-        message: `Password updated for @${user.username}`,
+        message: isSelf
+          ? "Your password has been updated. Other devices have been signed out."
+          : `Password updated for @${user.username}`,
         data: {
           ...user,
           updated_at: now,
           failed_login_attempts: 0,
           login_locked_until: null,
+          is_self: isSelf,
+          sessions_revoked: revokedSessions,
         },
       },
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error: unknown) {
     console.error("Reset password error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

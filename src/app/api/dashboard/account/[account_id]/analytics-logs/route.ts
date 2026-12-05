@@ -9,7 +9,7 @@ import { SINGLE_USER_ANALYTICS_LOGS } from "../../../../../../utils/Redis/redisT
 
 export async function GET(
   request: Request,
-  context: { params: Promise<{ account_id: string }> }
+  context: { params: Promise<{ account_id: string }> },
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -17,7 +17,7 @@ export async function GET(
     if (!session) {
       return NextResponse.json(
         { error: "Unauthorized - Please log in" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -27,7 +27,7 @@ export async function GET(
     if (!accountId) {
       return NextResponse.json(
         { error: "Account ID is required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -46,7 +46,7 @@ export async function GET(
 
     const [accountOwnership] = await pool.execute<any[]>(
       `SELECT id,name FROM bot_accounts WHERE id = ? AND user_id = ?`,
-      [accountId, session.user.id]
+      [accountId, session.user.id],
     );
 
     if (!Array.isArray(accountOwnership) || accountOwnership.length === 0) {
@@ -55,7 +55,7 @@ export async function GET(
           success: false,
           error: "Account not found or you don't have permission to access it",
         },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -70,11 +70,15 @@ export async function GET(
         net_amount,
         traded_with,
         trade_link,
-        note
-       FROM crosstrades 
-       WHERE user_id = ? AND bot_account_id = ?
-       ORDER BY crosstrade_date DESC`,
-      [session.user.id, accountId]
+        note,
+        transaction_id,
+        sold_currencies,
+        sb.currency_name AS bot_currency_name
+       FROM crosstrades ct
+       JOIN selected_bot sb ON ct.selected_bot_id = sb.id
+       WHERE ct.user_id = ? AND ct.bot_account_id = ?
+       ORDER BY ct.crosstrade_date DESC`,
+      [session.user.id, accountId],
     );
 
     if (!crosstrades || crosstrades.length === 0) {
@@ -143,7 +147,7 @@ export async function GET(
     processedTrades.forEach((trade: any) => {
       const date = new Date(trade.crosstrade_date);
       const monthYear = `${date.getFullYear()}-${String(
-        date.getMonth() + 1
+        date.getMonth() + 1,
       ).padStart(2, "0")}`;
       const monthName = date.toLocaleString("default", { month: "long" });
       const year_num = date.getFullYear();
@@ -208,7 +212,7 @@ export async function GET(
         date: trade.crosstrade_date,
         currency: trade.currency,
         amount_received: Number(
-          (parseFloat(trade.amount_received) || 0).toFixed(2)
+          (parseFloat(trade.amount_received) || 0).toFixed(2),
         ),
         net_amount: trade.net_amount_parsed,
         conversion_rate: trade.conversion_rate_parsed,
@@ -221,6 +225,12 @@ export async function GET(
           ? Number((parseFloat(trade.rate) || 0).toFixed(2))
           : null,
         note: trade.note,
+        bot_currency_name: trade.bot_currency_name ?? null,
+        transaction_id: trade.transaction_id ?? null,
+        sold_currencies:
+          trade.sold_currencies === null || trade.sold_currencies === undefined
+            ? null
+            : Number(trade.sold_currencies),
       });
 
       totalTrades++;
@@ -232,7 +242,7 @@ export async function GET(
         total_usd_amount: Number(month.total_usd_amount.toFixed(2)),
         total_inr_amount: Number(month.total_inr_amount.toFixed(2)),
         total_usd_converted_to_inr: Number(
-          month.total_usd_converted_to_inr.toFixed(2)
+          month.total_usd_converted_to_inr.toFixed(2),
         ),
         total_combined_inr: Number(month.total_combined_inr.toFixed(2)),
         trades: month.trades.map((trade: any) => ({
@@ -256,7 +266,7 @@ export async function GET(
         total_usd_amount: Number(year.total_usd_amount.toFixed(2)),
         total_inr_amount: Number(year.total_inr_amount.toFixed(2)),
         total_usd_converted_to_inr: Number(
-          year.total_usd_converted_to_inr.toFixed(2)
+          year.total_usd_converted_to_inr.toFixed(2),
         ),
         total_combined_inr: Number(year.total_combined_inr.toFixed(2)),
         average_trade_value_inr:
@@ -317,7 +327,7 @@ export async function GET(
         success: false,
         error: error instanceof Error ? error.message : "Internal server error",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

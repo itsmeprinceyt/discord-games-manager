@@ -7,8 +7,6 @@ import {
   Save,
   Loader2Icon,
   Check,
-  X,
-  AlertCircle,
   ShieldCheck,
   Settings,
 } from "lucide-react";
@@ -16,37 +14,13 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
 import PageWrapper from "../../(components)/PageWrapper";
-
-interface ChecklistItemProps {
-  checked: boolean;
-  label: string;
-  error?: boolean;
-}
-
-function ChecklistItem({ checked, label, error = false }: ChecklistItemProps) {
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-            ? "text-yellow-400"
-            : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
-}
+import ChecklistItem from "../../(components)/ChecklistItem";
+import {
+  arePasswordChecksValid,
+  EMPTY_PASSWORD_CHECKS,
+  getPasswordChecks,
+  getPasswordError,
+} from "../../../utils/Validator/Password.util";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState<boolean>(false);
@@ -77,40 +51,17 @@ export default function SettingsPage() {
     const trimmed = value.trim();
     if (!trimmed) {
       setPasswordError("");
-      setPasswordChecks({
-        minLength: false,
-        hasUpperCase: false,
-        hasLowerCase: false,
-        hasNumber: false,
-        hasSpecialChar: false,
-      });
+      setPasswordChecks(EMPTY_PASSWORD_CHECKS);
       return;
     }
 
-    setPasswordChecks({
-      minLength: trimmed.length >= 8,
-      hasUpperCase: /[A-Z]/.test(trimmed),
-      hasLowerCase: /[a-z]/.test(trimmed),
-      hasNumber: /[0-9]/.test(trimmed),
-      hasSpecialChar: /[!@#$%^&*(),.?":{}|<>]/.test(trimmed),
-    });
-
-    if (trimmed.length < 8) {
-      setPasswordError("Password must be at least 8 characters");
-      return;
-    }
-
-    const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
-    if (!passwordRegex.test(trimmed)) {
-      setPasswordError("Must contain at least one letter and one number");
-    } else {
-      setPasswordError("");
-    }
+    setPasswordChecks(getPasswordChecks(trimmed));
+    setPasswordError(getPasswordError(trimmed));
   };
 
   const validateConfirmPassword = (
     confirmValue: string,
-    newPasswordValue?: string
+    newPasswordValue?: string,
   ) => {
     const newPwd =
       newPasswordValue !== undefined ? newPasswordValue : formData.newPassword;
@@ -153,10 +104,6 @@ export default function SettingsPage() {
     }
   };
 
-  const isPasswordValid = () => {
-    return Object.values(passwordChecks).every(Boolean);
-  };
-
   const isFormValid = () => {
     const trimmedCurrent = formData.currentPassword.trim();
     const trimmedNew = formData.newPassword.trim();
@@ -170,7 +117,7 @@ export default function SettingsPage() {
       return false;
     }
 
-    if (!isPasswordValid()) {
+    if (!arePasswordChecksValid(passwordChecks)) {
       return false;
     }
 
@@ -194,7 +141,6 @@ export default function SettingsPage() {
       });
 
       if (response.data.success) {
-        toast.success("Password changed successfully!");
         setFormData({
           currentPassword: "",
           newPassword: "",
@@ -209,6 +155,10 @@ export default function SettingsPage() {
           hasNumber: false,
           hasSpecialChar: false,
         });
+
+        toast.success(
+          response.data.message || "Password changed successfully!",
+        );
       }
     } catch (err: unknown) {
       const message = getAxiosErrorMessage(err, "Error changing password");
@@ -238,54 +188,9 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start max-w-6xl">
-          {/* Left panel: password rules */}
-          <aside className="lg:col-span-1 space-y-4 order-2 lg:order-1">
-            <div className="bg-stone-900/40 border border-stone-800 rounded-lg p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-600/10">
-                  <ShieldCheck className="h-5 w-5 text-blue-400" />
-                </div>
-                <div>
-                  <h2 className="text-white font-medium">Password Security</h2>
-                  <p className="text-stone-500 text-sm mt-0.5">
-                    A strong password keeps your account safe
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2">
-                <ChecklistItem
-                  checked={passwordChecks.minLength}
-                  label="At least 8 characters"
-                  error={formData.newPassword.length > 0 && !passwordChecks.minLength}
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasUpperCase}
-                  label="One uppercase letter"
-                  error={formData.newPassword.length > 0 && !passwordChecks.hasUpperCase}
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasLowerCase}
-                  label="One lowercase letter"
-                  error={formData.newPassword.length > 0 && !passwordChecks.hasLowerCase}
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasNumber}
-                  label="One number"
-                  error={formData.newPassword.length > 0 && !passwordChecks.hasNumber}
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasSpecialChar}
-                  label="One special character"
-                  error={formData.newPassword.length > 0 && !passwordChecks.hasSpecialChar}
-                />
-              </div>
-            </div>
-          </aside>
-
-          {/* Right: the form */}
-          <section className="lg:col-span-2 order-1 lg:order-2">
+        <div className="space-y-4">
+          {/* Change password form */}
+          <section>
             <div className="bg-stone-900/40 border border-stone-800 rounded-lg overflow-hidden">
               {/* Section Header */}
               <div className="p-6 border-b border-stone-800">
@@ -320,7 +225,9 @@ export default function SettingsPage() {
                     />
                     <button
                       type="button"
-                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                      onClick={() =>
+                        setShowCurrentPassword(!showCurrentPassword)
+                      }
                       aria-label="Toggle current password visibility"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-400 transition-colors cursor-pointer"
                     >
@@ -358,7 +265,11 @@ export default function SettingsPage() {
                       aria-label="Toggle new password visibility"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-400 transition-colors cursor-pointer"
                     >
-                      {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {showNewPassword ? (
+                        <EyeOff size={16} />
+                      ) : (
+                        <Eye size={16} />
+                      )}
                     </button>
                   </div>
 
@@ -383,15 +294,17 @@ export default function SettingsPage() {
                         (confirmPasswordError
                           ? "border-red-600 focus:border-red-600"
                           : formData.confirmPassword.length > 0 &&
-                            formData.confirmPassword === formData.newPassword
-                          ? "border-green-600 focus:border-green-600"
-                          : "border-stone-700 focus:border-blue-600")
+                              formData.confirmPassword === formData.newPassword
+                            ? "border-green-600 focus:border-green-600"
+                            : "border-stone-700 focus:border-blue-600")
                       }
                       placeholder="Confirm your new password"
                     />
                     <button
                       type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      onClick={() =>
+                        setShowConfirmPassword(!showConfirmPassword)
+                      }
                       aria-label="Toggle confirm password visibility"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-400 transition-colors cursor-pointer"
                     >
@@ -404,7 +317,9 @@ export default function SettingsPage() {
                   </div>
 
                   {confirmPasswordError && (
-                    <p className="text-xs text-red-500">{confirmPasswordError}</p>
+                    <p className="text-xs text-red-500">
+                      {confirmPasswordError}
+                    </p>
                   )}
 
                   {/* Password Match Indicator */}
@@ -448,6 +363,64 @@ export default function SettingsPage() {
               </form>
             </div>
           </section>
+
+          {/* Password rules */}
+          <aside className="space-y-4">
+            <div className="bg-stone-900/40 border border-stone-800 rounded-lg p-5">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-600/10">
+                  <ShieldCheck className="h-5 w-5 text-blue-400" />
+                </div>
+                <div>
+                  <h2 className="text-white font-medium">Password Security</h2>
+                  <p className="text-stone-500 text-sm mt-0.5">
+                    A strong password keeps your account safe
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <ChecklistItem
+                  checked={passwordChecks.minLength}
+                  label="At least 8 characters"
+                  error={
+                    formData.newPassword.length > 0 && !passwordChecks.minLength
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasUpperCase}
+                  label="One uppercase letter"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasUpperCase
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasLowerCase}
+                  label="One lowercase letter"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasLowerCase
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasNumber}
+                  label="One number"
+                  error={
+                    formData.newPassword.length > 0 && !passwordChecks.hasNumber
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasSpecialChar}
+                  label="One special character"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasSpecialChar
+                  }
+                />
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
     </PageWrapper>

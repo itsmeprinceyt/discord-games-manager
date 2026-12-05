@@ -22,6 +22,7 @@ interface BotAssociated {
 interface CrossTradeLog {
   id: string;
   bot_name: string;
+  bot_currency_name: string;
   crosstrade_date: string;
   currency: "inr" | "usd";
   crosstrade_via: "upi" | "paypal" | "wise";
@@ -35,6 +36,8 @@ interface CrossTradeLog {
   traded: boolean;
   paid: boolean;
   note: string | null;
+  transaction_id: string | null;
+  sold_currencies: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -113,9 +116,12 @@ export async function GET(
         ct.traded,
         ct.paid,
         ct.note,
+        ct.transaction_id,
+        ct.sold_currencies,
         ct.created_at,
         ct.updated_at,
-        sb.name AS bot_name
+        sb.name AS bot_name,
+        sb.currency_name AS bot_currency_name
        FROM crosstrades ct
        JOIN selected_bot sb ON ct.selected_bot_id = sb.id
        WHERE ct.bot_account_id = ? AND ct.user_id = ?
@@ -132,6 +138,7 @@ export async function GET(
           id: trade.id,
           crosstrade_date: trade.crosstrade_date,
           bot_name: trade.bot_name,
+          bot_currency_name: trade.bot_currency_name,
           currency: trade.currency,
           crosstrade_via: trade.crosstrade_via,
           amount_received: Number(trade.amount_received),
@@ -146,6 +153,12 @@ export async function GET(
           traded: Boolean(trade.traded),
           paid: Boolean(trade.paid),
           note: trade.note,
+          transaction_id: trade.transaction_id ?? null,
+          sold_currencies:
+            trade.sold_currencies === null ||
+            trade.sold_currencies === undefined
+              ? null
+              : Number(trade.sold_currencies),
           created_at: trade.created_at,
           updated_at: trade.updated_at,
         }))
@@ -193,6 +206,8 @@ export interface CrossTradeRequestAPI {
   traded: boolean;
   paid: boolean;
   note: string | null;
+  transaction_id?: string | null;
+  sold_currencies?: number | null;
   deduct_from_wallet?: boolean;
   deducted_amount?: number | null;
   bypass_wallet_balance?: number | null;
@@ -236,6 +251,8 @@ export async function POST(request: NextRequest) {
       traded,
       paid,
       note,
+      transaction_id,
+      sold_currencies,
       bot_id,
       bot_account_id,
       deduct_from_wallet,
@@ -490,6 +507,62 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const normalizedTransactionId =
+      typeof transaction_id === "string" && transaction_id.trim()
+        ? transaction_id.trim()
+        : null;
+
+    if (normalizedTransactionId && normalizedTransactionId.length > 100) {
+      console.error("Transaction ID too long:", normalizedTransactionId.length);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Transaction ID must be 100 characters or less",
+        },
+        { status: 400 }
+      );
+    }
+
+    // INT holds whole bot-currency units only; an out-of-range value must be a
+    // clean 400 instead of a TiDB 1264 (out of range) error.
+    const soldCurrenciesRaw = sold_currencies as
+      | string
+      | number
+      | null
+      | undefined;
+
+    const normalizedSoldCurrencies =
+      soldCurrenciesRaw === undefined ||
+      soldCurrenciesRaw === null ||
+      soldCurrenciesRaw === ""
+        ? null
+        : Number(soldCurrenciesRaw);
+
+    if (
+      normalizedSoldCurrencies !== null &&
+      (!Number.isInteger(normalizedSoldCurrencies) ||
+        normalizedSoldCurrencies <= 0 ||
+        normalizedSoldCurrencies > 2147483647)
+    ) {
+      console.error(
+        "Invalid sold_currencies:",
+        normalizedSoldCurrencies
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Currency amount must be a positive whole number",
+        },
+        { status: 400 }
+      );
+    }
+
+    // The amount deducted from the wallet is the amount sold, so it is the
+    // fallback when a client does not send sold_currencies explicitly.
+    const soldCurrenciesValue =
+      normalizedSoldCurrencies ??
+      (deduct_from_wallet && deducted_amount ? Number(deducted_amount) : null);
+
     const crosstradeId = generateHexId(12);
     const now = getCurrentDateTime();
 
@@ -503,8 +576,9 @@ export async function POST(request: NextRequest) {
           id, user_id, bot_account_id, selected_bot_id,
           crosstrade_date, currency, crosstrade_via, amount_received,
           rate, conversion_rate, net_amount, traded_with, trade_with_name,
-          trade_link, traded, paid, note, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          trade_link, traded, paid, note, transaction_id, sold_currencies,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
 
       await connection.query(insertCrosstradeQuery, [
@@ -525,6 +599,8 @@ export async function POST(request: NextRequest) {
         traded ?? true,
         paid ?? true,
         note,
+        normalizedTransactionId,
+        soldCurrenciesValue,
         now,
         now,
       ]);
@@ -645,6 +721,8 @@ export async function POST(request: NextRequest) {
         }`,
         {
           crosstrade_id: crosstradeId,
+          transaction_id: normalizedTransactionId,
+          sold_currencies: soldCurrenciesValue,
           wallet_deduction: deduct_from_wallet ? deducted_amount : null,
           wallet_bypass: deduct_from_wallet ? bypass_wallet_balance : null,
         }

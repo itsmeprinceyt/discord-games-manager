@@ -2,6 +2,7 @@
 import { useParams } from "next/navigation";
 import { useState, useEffect, useCallback } from "react";
 import PageWrapper from "../../../(components)/PageWrapper";
+import ChecklistItem from "../../../(components)/ChecklistItem";
 import Link from "next/link";
 import {
   Calendar,
@@ -22,8 +23,6 @@ import {
   TriangleDashed,
   CircleDashed,
   Pencil,
-  Check,
-  AlertCircle,
 } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -34,6 +33,7 @@ import {
   formatDate,
   CURRENCY_COOLDOWN_DAYS,
 } from "../../../../utils/main.util";
+import { getAccountNameChecks, getAccountNameError, getAccountUidChecks, getAccountUidError } from "../../../../utils/Validator/Account.util";
 import {
   BLUE_Button,
   RED_Button,
@@ -68,40 +68,6 @@ interface EditAccountFormData {
   name: string;
   account_uid: string;
 }
-
-function ChecklistItem({
-  checked,
-  label,
-  error = false,
-}: {
-  checked: boolean;
-  label: string;
-  error?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-              ? "text-yellow-400"
-              : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
-}
-
 function BotCard({ bot }: { bot: BotInfo }) {
   const hasTraded = !!bot.last_crosstraded_at;
 
@@ -306,45 +272,13 @@ export default function GameAccountManager() {
   };
 
   const validateName = (value: string) => {
-    const trimmed = value.trim();
-
-    setEditFormChecks((prev) => ({
-      ...prev,
-      nameRequired: trimmed.length > 0,
-      nameMaxLength: trimmed.length <= 30,
-    }));
-
-    if (!trimmed) {
-      setEditFormErrors((prev) => ({
-        ...prev,
-        name: "Account name is required",
-      }));
-    } else if (trimmed.length > 30) {
-      setEditFormErrors((prev) => ({
-        ...prev,
-        name: "Account name must be 30 characters or less",
-      }));
-    } else {
-      setEditFormErrors((prev) => ({ ...prev, name: "" }));
-    }
+    setEditFormChecks((prev) => ({ ...prev, ...getAccountNameChecks(value) }));
+    setEditFormErrors((prev) => ({ ...prev, name: getAccountNameError(value) }));
   };
 
   const validateUid = (value: string) => {
-    const trimmed = value.trim();
-
-    setEditFormChecks((prev) => ({
-      ...prev,
-      uidValidFormat: trimmed.length === 0 || trimmed.length <= 36,
-    }));
-
-    if (trimmed && trimmed.length > 36) {
-      setEditFormErrors((prev) => ({
-        ...prev,
-        account_uid: "Account UID must not be above 36 characters",
-      }));
-    } else {
-      setEditFormErrors((prev) => ({ ...prev, account_uid: "" }));
-    }
+    setEditFormChecks((prev) => ({ ...prev, ...getAccountUidChecks(value) }));
+    setEditFormErrors((prev) => ({ ...prev, account_uid: getAccountUidError(value) }));
   };
 
   const handleEditInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {

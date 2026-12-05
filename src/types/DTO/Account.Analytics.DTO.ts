@@ -10,6 +10,9 @@ export interface Trade {
   traded_with: string | null;
   rate: string | null;
   note: string | null;
+  transaction_id: string | null;
+  sold_currencies: number | null;
+  bot_currency_name: string | null;
 }
 
 export interface YearlyAnalytics {
@@ -78,6 +81,7 @@ export interface AnalyticsResponse {
 
 export interface PieChartDataPoint {
   name: string;
+  label?: string;
   value: number;
   percentage: number;
   currency: string;

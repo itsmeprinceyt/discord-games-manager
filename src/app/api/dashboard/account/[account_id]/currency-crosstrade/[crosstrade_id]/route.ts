@@ -9,21 +9,9 @@ import { AuditActor } from "../../../../../../../types/Admin/AuditLogger/auditLo
 import { logAudit } from "../../../../../../../utils/Variables/AuditLogger.util";
 import { invalidateUserCache } from "../../../../../../../utils/Redis/invalidateUserRedisData";
 import { isUserBanned } from "../../../../../../../utils/Variables/getUserBanned";
+import { isValidISODate } from "../../../../../../../utils/Variables/dateInput.util";
+import { isValidHttpUrl } from "../../../../../../../utils/Validator/Url.util";
 
-function isValidUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function isValidISODate(dateStr: string): boolean {
-  if (!dateStr || typeof dateStr !== "string") return false;
-  const date = new Date(dateStr);
-  return !isNaN(date.getTime());
-}
 
 export interface EditCurrencyCrossTradeRequest {
   from_selected_bot_id: string;
@@ -169,7 +157,7 @@ export async function PUT(
       trade_link !== null &&
       trade_link.trim() !== ""
     ) {
-      if (!isValidUrl(trade_link.trim())) {
+      if (!isValidHttpUrl(trade_link.trim())) {
         return NextResponse.json(
           {
             success: false,
@@ -194,7 +182,7 @@ export async function PUT(
       trade_link_second !== null &&
       trade_link_second.trim() !== ""
     ) {
-      if (!isValidUrl(trade_link_second.trim())) {
+      if (!isValidHttpUrl(trade_link_second.trim())) {
         return NextResponse.json(
           {
             success: false,

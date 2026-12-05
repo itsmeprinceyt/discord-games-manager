@@ -14,6 +14,8 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import PageWrapper from "../../(components)/PageWrapper";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
+import { getPasswordError } from "../../../utils/Validator/Password.util";
+import { isValidEmail } from "../../../utils/Validator/NextAuth.util";
 import { formatDateTime } from "../../../utils/main.util";
 import type {
   AdminResetTarget,
@@ -23,8 +25,6 @@ import type {
 
 type LookupState = "idle" | "loading" | "not_found" | "error" | "found";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
 const INPUT_BASE =
   "w-full p-3 bg-black/30 border rounded-lg text-white placeholder-stone-600 focus:outline-none transition-colors";
 
@@ -42,7 +42,7 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     const trimmed = email.trim().toLowerCase();
 
-    if (!EMAIL_REGEX.test(trimmed)) {
+    if (!isValidEmail(trimmed)) {
       return;
     }
 
@@ -52,20 +52,24 @@ export default function ResetPasswordPage() {
 
       try {
         const response = await axios.get<AdminResetLookupResponse>(
-          `/api/admin/reset-password?email=${encodeURIComponent(trimmed)}`
+          `/api/admin/reset-password?email=${encodeURIComponent(trimmed)}`,
         );
         setUser(response.data.data);
         setLookupState("found");
       } catch (err: unknown) {
         setUser(null);
-        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+        const status = axios.isAxiosError(err)
+          ? err.response?.status
+          : undefined;
 
         if (status === 404) {
           setLookupState("not_found");
           setLookupError("No user is registered with this email address");
         } else {
           setLookupState("error");
-          setLookupError(getAxiosErrorMessage(err, "Failed to look up this user"));
+          setLookupError(
+            getAxiosErrorMessage(err, "Failed to look up this user"),
+          );
         }
       }
     }, 500);
@@ -89,18 +93,9 @@ export default function ResetPasswordPage() {
       return false;
     }
 
-    if (value.length < 8) {
-      setPasswordError("Password must be at least 8 characters");
-      return false;
-    }
-
-    if (!PASSWORD_REGEX.test(value)) {
-      setPasswordError("Must contain at least one letter and one number");
-      return false;
-    }
-
-    setPasswordError("");
-    return true;
+    const error = getPasswordError(value);
+    setPasswordError(error);
+    return !error;
   };
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -129,7 +124,7 @@ export default function ResetPasswordPage() {
     try {
       const response = await axios.post<AdminResetPasswordResponse>(
         "/api/admin/reset-password",
-        { email: user.email, password }
+        { email: user.email, password },
       );
 
       if (response.data.success) {
@@ -160,7 +155,8 @@ export default function ResetPasswordPage() {
                 Reset Password
               </h1>
               <p className="text-stone-400 text-sm">
-                Set a new password for any user by their email address
+                Set a new password for any user by their email address,
+                including your own account
               </p>
             </div>
           </div>
@@ -179,8 +175,8 @@ export default function ResetPasswordPage() {
               <div>
                 <h2 className="text-white font-medium">Find the user</h2>
                 <p className="text-stone-500 text-sm mt-0.5">
-                  Enter the email they registered with - the account is
-                  fetched automatically
+                  Enter the email they registered with - the account is fetched
+                  automatically
                 </p>
               </div>
             </div>
@@ -275,6 +271,14 @@ export default function ResetPasswordPage() {
                 <p className="mt-3 font-mono text-[11px] text-stone-600">
                   ID {user.id}
                 </p>
+
+                {user.is_self && (
+                  <p className="mt-3 flex items-start gap-1.5 text-xs text-blue-400/90">
+                    <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                    This is your own account. You stay signed in on this
+                    device; your other sessions will be signed out.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -286,10 +290,12 @@ export default function ResetPasswordPage() {
                 2
               </span>
               <div>
-                <h2 className="text-white font-medium">Write the new password</h2>
+                <h2 className="text-white font-medium">
+                  Write the new password
+                </h2>
                 <p className="text-stone-500 text-sm mt-0.5">
-                  The password is shown in plain text so you can verify
-                  exactly what you are setting
+                  The password is shown in plain text so you can verify exactly
+                  what you are setting
                 </p>
               </div>
             </div>
@@ -332,9 +338,9 @@ export default function ResetPasswordPage() {
             <div className="flex items-start gap-2 rounded-lg border border-amber-900/40 bg-amber-950/20 p-3 text-xs text-amber-500/90">
               <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
               <span>
-                This immediately replaces the current password and clears
-                any login lock, so the account owner can sign in with the
-                new password right away.
+                This immediately replaces the current password and clears any
+                login lock, so the account owner can sign in with the new
+                password right away.
               </span>
             </div>
 

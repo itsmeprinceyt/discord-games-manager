@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!session) {
       return NextResponse.json(
         { error: "Unauthorized - Please log in" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -23,19 +23,35 @@ export async function POST(request: Request) {
     if (banned) {
       return NextResponse.json(
         { error: "You are banned. Contact admin" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
     const body = await request.json();
-    const { account_ids } = body;
+    const { account_ids, bot_ids } = body;
 
     if (!Array.isArray(account_ids) || account_ids.length === 0) {
       return NextResponse.json(
         { error: "No account IDs provided" },
-        { status: 400 }
+        { status: 400 },
       );
     }
+
+    // Optional per-bot narrowing. Omitted / null keeps the previous behaviour
+    // of voting every active bot on the selected accounts; an empty array is
+    // rejected so "nothing ticked" can never silently vote the whole account.
+    if (
+      bot_ids !== undefined &&
+      bot_ids !== null &&
+      (!Array.isArray(bot_ids) || bot_ids.length === 0)
+    ) {
+      return NextResponse.json(
+        { error: "No bot IDs provided" },
+        { status: 400 },
+      );
+    }
+
+    const hasBotFilter = Array.isArray(bot_ids);
 
     await initServer();
     const pool = db();
@@ -44,8 +60,11 @@ export async function POST(request: Request) {
     const utcDay = now.getUTCDay();
     const updatedAt = now.toISOString();
 
-    // Build placeholders for the IN clause
+    // Build placeholders for the IN clauses
     const placeholders = account_ids.map(() => "?").join(", ");
+    const botPlaceholders = hasBotFilter
+      ? bot_ids.map(() => "?").join(", ")
+      : null;
 
     const [userBots] = await pool.execute<any[]>(
       `SELECT 
@@ -63,18 +82,21 @@ export async function POST(request: Request) {
        INNER JOIN bots b ON sb.name = b.name
        WHERE ba.user_id = ? 
          AND ba.id IN (${placeholders})
-         AND (sb.blacklisted = FALSE OR sb.blacklisted IS NULL)`,
-      [session.user.id, ...account_ids]
+         AND (sb.blacklisted = FALSE OR sb.blacklisted IS NULL)
+         ${botPlaceholders ? `AND sb.id IN (${botPlaceholders})` : ""}`,
+      hasBotFilter
+        ? [session.user.id, ...account_ids, ...bot_ids]
+        : [session.user.id, ...account_ids],
     );
 
     if (!Array.isArray(userBots) || userBots.length === 0) {
       return NextResponse.json(
         {
           success: true,
-          message: "No active bots found for the selected accounts",
+          message: "No active bots found for the selected accounts/bots",
           data: { updated_bots: 0, total_reward: 0 },
         },
-        { status: 200 }
+        { status: 200 },
       );
     }
 
@@ -93,8 +115,8 @@ export async function POST(request: Request) {
           `UPDATE selected_bot 
            SET balance = ?, voted_at = ?, updated_at = ?
            WHERE id = ?`,
-          [newBalance, updatedAt, updatedAt, bot.id]
-        )
+          [newBalance, updatedAt, updatedAt, bot.id],
+        ),
       );
     }
 
@@ -114,12 +136,13 @@ export async function POST(request: Request) {
       {
         user_id: session.user.id,
         selected_account_ids: account_ids,
+        ...(hasBotFilter && { selected_bot_ids: bot_ids }),
         total_bots: userBots.length,
         total_reward: totalReward,
         day_type: utcDay === 0 || utcDay === 6 ? "weekend" : "normal",
         day_of_week_utc: utcDay,
         timestamp_utc: updatedAt,
-      }
+      },
     );
 
     return NextResponse.json(
@@ -133,14 +156,14 @@ export async function POST(request: Request) {
           day_of_week_utc: utcDay,
         },
       },
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error: unknown) {
     console.error("Error in custom-vote:", error);
 
     return NextResponse.json(
       { success: false, error: "Internal server error" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

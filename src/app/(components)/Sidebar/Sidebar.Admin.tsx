@@ -49,6 +49,7 @@ export default function AdminSidebar() {
     setIsCollapsed,
     isMobileOpen,
     setIsMobileOpen,
+    isMobile,
     isInitialized,
   } = useSidebarStateCustom();
 
@@ -56,6 +57,10 @@ export default function AdminSidebar() {
   if (!isInitialized) {
     return null; // Or return a loading skeleton
   }
+
+  // The mobile drawer is always expanded (icons + labels); the persisted
+  // collapse preference only applies to the desktop rail.
+  const isRailCollapsed = isCollapsed && !isMobile;
 
   return (
     <>
@@ -76,7 +81,7 @@ export default function AdminSidebar() {
       <div
         className={`
         ${
-          isCollapsed ? "w-16" : "w-64"
+          isRailCollapsed ? "w-16" : "w-64"
         } min-h-screen bg-black border-r border-stone-800 p-2
         transition-all duration-300
         fixed lg:relative z-40
@@ -110,7 +115,7 @@ export default function AdminSidebar() {
                 key={item.href}
                 href={item.href}
                 className={`flex items-center ${
-                  isCollapsed ? "justify-center px-2" : "space-x-3 px-4"
+                  isRailCollapsed ? "justify-center px-2" : "space-x-3 px-4"
                 } py-3 rounded-md transition-colors group ${
                   isActive
                     ? "bg-blue-600/20 text-blue-400 border border-blue-800/50"
@@ -121,13 +126,13 @@ export default function AdminSidebar() {
                 {item.icon}
 
                 {/* Tooltip for collapsed state */}
-                {isCollapsed && (
+                {isRailCollapsed && (
                   <div className="absolute left-full ml-2 px-2 py-1 bg-black border border-stone-800 rounded text-xs text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                     {item.title}
                   </div>
                 )}
 
-                {!isCollapsed && (
+                {!isRailCollapsed && (
                   <span className="text-sm font-medium">{item.title}</span>
                 )}
               </Link>

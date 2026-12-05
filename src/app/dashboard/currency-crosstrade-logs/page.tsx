@@ -57,7 +57,6 @@ export default function CurrencyCrossTradeLogsPage() {
   const [expandedTradeId, setExpandedTradeId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState<boolean>(false);
   const [searchInput, setSearchInput] = useState<string>("");
-  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [showNewTradeModal, setShowNewTradeModal] = useState<boolean>(false);
   const [allAccounts, setAllAccounts] = useState<
     Array<{ id: string; name: string }>
@@ -77,21 +76,19 @@ export default function CurrencyCrossTradeLogsPage() {
     limit: 20,
   });
 
+  // Debounce inside the timer callback so the filter state is only touched
+  // once typing settles (no extra effect syncing two state variables).
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput);
+      setFilters((prev) =>
+        prev.search === searchInput && prev.page === 1
+          ? prev
+          : { ...prev, search: searchInput, page: 1 },
+      );
     }, 500);
 
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
-      search: debouncedSearch,
-      page: 1,
-    }));
-  }, [debouncedSearch]);
 
   const buildQueryString = useCallback(() => {
     const params = new URLSearchParams();

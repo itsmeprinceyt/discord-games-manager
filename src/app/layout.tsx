@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Toaster } from "react-hot-toast";
 import { SessionProviderNextAuth } from "./(components)/SessionProvider";
+import SessionGuard from "./(components)/SessionGuard";
 
 import HomePageHeartbeat from "../hooks/HeartBeat";
 import ClientNavbarWrapper from "./(components)/DynamicNavbar";
@@ -89,6 +90,7 @@ export default function RootLayout({
               fallback={<LoaderFullscreen text={"Games Manager Pro"} />}
             >
               <HomePageHeartbeat />
+              <SessionGuard />
               <ClientNavbarWrapper />
               {children}
               <Toaster

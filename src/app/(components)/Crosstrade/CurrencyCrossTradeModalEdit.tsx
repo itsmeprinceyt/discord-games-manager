@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
 import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
 import { CURRENCY_LIMIT } from "../../../utils/main.util";
+import { getLocalDateTimeString, validateDateTimeString } from "../../../utils/Variables/dateInput.util";
 import { CurrencyCrossTrade } from "../../api/dashboard/account/[account_id]/currency-crosstrade/route";
 
 interface BotInfo {
@@ -23,49 +24,12 @@ interface CurrencyCrossTradeEditModalProps {
 }
 
 // ── Date helpers ───────────────────────────────────────────────────────────────
-const getLocalDateTimeString = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  const hours = String(now.getHours()).padStart(2, "0");
-  const minutes = String(now.getMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-const formatDateTimeForInput = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-const validateDateTimeString = (dateTimeString: string): string => {
-  if (!dateTimeString) return "Date and time are required";
-  const dateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-  if (!dateTimePattern.test(dateTimeString)) return "Invalid date/time format";
-  const [datePart, timePart] = dateTimeString.split("T");
-  const [year, month, day] = datePart.split("-").map(Number);
-  const [hours, minutes] = timePart.split(":").map(Number);
-  if (year < 1000 || year > 9999) return "Year must be between 1000 and 9999";
-  if (month < 1 || month > 12) return "Month must be between 01 and 12";
-  const daysInMonth = new Date(year, month, 0).getDate();
-  if (day < 1 || day > daysInMonth)
-    return `Day must be between 01 and ${daysInMonth} for month ${month}`;
-  if (hours < 0 || hours > 23) return "Hour must be between 00 and 23";
-  if (minutes < 0 || minutes > 59) return "Minutes must be between 00 and 59";
-  const date = new Date(dateTimeString);
-  if (isNaN(date.getTime())) return "Invalid date/time";
-  return "";
-};
 
 const toInputDateTime = (isoString: string): string => {
   try {
     const date = new Date(isoString);
     if (isNaN(date.getTime())) return getLocalDateTimeString();
-    return formatDateTimeForInput(date);
+    return getLocalDateTimeString(date);
   } catch {
     return getLocalDateTimeString();
   }
@@ -266,7 +230,7 @@ export default function CurrencyCrossTradeEditModal({
       setCrosstradeDate(getLocalDateTimeString());
       setDateError("");
     } else {
-      const formatted = formatDateTimeForInput(date);
+      const formatted = getLocalDateTimeString(date);
       setCrosstradeDate(formatted);
       setDateError(validateDateTimeString(formatted));
     }

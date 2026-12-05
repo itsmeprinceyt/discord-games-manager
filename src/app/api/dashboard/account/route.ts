@@ -16,7 +16,9 @@ export interface BotAccountResponse {
   selected_bots: SelectedBotResponse[];
 }
 
-interface SelectedBotResponse {
+export interface SelectedBotResponse {
+  /** selected_bot row id — the id custom-vote expects for a single bot. */
+  selected_bot_id: string;
   name: string;
   currency_name: string;
   balance: number;
@@ -48,6 +50,7 @@ export async function GET() {
         ba.todo,
         ba.created_at,
         ba.updated_at,
+        sb.id as selected_bot_id,
         sb.name as selected_bot_name,
         sb.currency_name,
         sb.balance,
@@ -100,6 +103,7 @@ export async function GET() {
 
         if (isBlacklisted) {
           account.selected_bots.push({
+            selected_bot_id: row.selected_bot_id,
             name: row.selected_bot_name,
             currency_name: "",
             balance: 0,
@@ -110,6 +114,7 @@ export async function GET() {
           });
         } else {
           account.selected_bots.push({
+            selected_bot_id: row.selected_bot_id,
             name: row.selected_bot_name,
             currency_name: row.currency_name,
             balance: row.balance || 0,

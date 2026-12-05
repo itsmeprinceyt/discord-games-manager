@@ -5,6 +5,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { BLUE_Button } from "../../../utils/CSS/Button.util";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
+import { isValidUrl } from "../../../utils/Validator/Url.util";
 import { AdminBot } from "../../../types/Admin/BotManager/BotManager.type";
 
 interface EditBotModalProps {
@@ -24,15 +25,6 @@ interface BotEditFormValues {
 }
 
 type FieldErrors = Partial<Record<keyof BotEditFormValues | "form", string>>;
-
-const isValidUrl = (value: string): boolean => {
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const FIELD_BASE =
   "w-full p-3 bg-stone-900/50 border rounded-lg text-white placeholder-stone-500 focus:outline-none focus:border-blue-600 ";
@@ -133,7 +125,7 @@ function BotEditForm({ bot, onClose, onSaved }: BotEditFormProps) {
 
   const updateField = <K extends keyof BotEditFormValues>(
     key: K,
-    value: BotEditFormValues[K]
+    value: BotEditFormValues[K],
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined, form: undefined }));
@@ -267,7 +259,9 @@ function BotEditForm({ bot, onClose, onSaved }: BotEditFormProps) {
             <input
               type="url"
               value={form.vote_link_alternate}
-              onChange={(e) => updateField("vote_link_alternate", e.target.value)}
+              onChange={(e) =>
+                updateField("vote_link_alternate", e.target.value)
+              }
               className={inputClass("vote_link_alternate")}
               placeholder="Alternative vote link (optional)"
             />
@@ -286,13 +280,17 @@ function BotEditForm({ bot, onClose, onSaved }: BotEditFormProps) {
               <input
                 type="number"
                 value={form.normal_days}
-                onChange={(e) => updateField("normal_days", Number(e.target.value))}
+                onChange={(e) =>
+                  updateField("normal_days", Number(e.target.value))
+                }
                 min="1"
                 max="30"
                 className={inputClass("normal_days")}
               />
               {errors.normal_days && (
-                <p className="mt-1 text-xs text-red-500">{errors.normal_days}</p>
+                <p className="mt-1 text-xs text-red-500">
+                  {errors.normal_days}
+                </p>
               )}
             </div>
 
@@ -303,13 +301,17 @@ function BotEditForm({ bot, onClose, onSaved }: BotEditFormProps) {
               <input
                 type="number"
                 value={form.weekend_days}
-                onChange={(e) => updateField("weekend_days", Number(e.target.value))}
+                onChange={(e) =>
+                  updateField("weekend_days", Number(e.target.value))
+                }
                 min="0"
                 max="7"
                 className={inputClass("weekend_days")}
               />
               {errors.weekend_days && (
-                <p className="mt-1 text-xs text-red-500">{errors.weekend_days}</p>
+                <p className="mt-1 text-xs text-red-500">
+                  {errors.weekend_days}
+                </p>
               )}
             </div>
           </div>
@@ -329,11 +331,7 @@ function BotEditForm({ bot, onClose, onSaved }: BotEditFormProps) {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className={submitClass}
-            >
+            <button type="submit" disabled={loading} className={submitClass}>
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />

@@ -20,6 +20,15 @@ import {
   getLoginLockState,
   recordFailedLogin,
 } from "../../../../utils/Auth/LoginCooldown.util";
+import {
+  SessionRevokedError,
+  createUserSession,
+  findActiveUserSession,
+  getUserSessionMetaFromHeaders,
+  purgeExpiredUserSessions,
+  revokeUserSession,
+  touchUserSession,
+} from "../../../../utils/Auth/UserSession.util";
 
 let pool: Pool | null = null;
 async function getPool(): Promise<Pool> {
@@ -51,6 +60,8 @@ declare module "next-auth" {
     is_banned?: boolean;
     created_at?: Date;
     updated_at?: Date | null;
+    /** Row id in `user_sessions`, created by the credentials provider. */
+    session_id?: string;
   }
 }
 
@@ -78,7 +89,7 @@ const authOptions: NextAuthOptions = {
           type: "password",
         },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.identifier || !credentials?.password) {
           throw new Error("Email/Username and password are required");
         }
@@ -150,6 +161,20 @@ const authOptions: NextAuthOptions = {
             [now, user.id],
           );
 
+          // One row per device: a phone and a PC signing in at the same time
+          // produce two independent rows, so neither login replaces the other.
+          const userSession = await createUserSession(
+            pool,
+            user.id,
+            getUserSessionMetaFromHeaders(req?.headers ?? {}),
+          );
+
+          // Opportunistic cleanup of every expired row; a failure here must
+          // never block sign-in. `expires_at` is indexed, so this stays cheap.
+          await purgeExpiredUserSessions(pool).catch((error) => {
+            console.error("Expired session cleanup error:", error);
+          });
+
           return {
             id: user.id,
             username: user.username,
@@ -158,6 +183,7 @@ const authOptions: NextAuthOptions = {
             is_banned: user.is_banned,
             created_at: user.created_at,
             updated_at: user.updated_at,
+            session_id: userSession.id,
           };
         } catch (error: any) {
           // The cooldown message is meant for the user (NextAuth forwards
@@ -182,6 +208,21 @@ const authOptions: NextAuthOptions = {
     error: "/login",
   },
 
+  events: {
+    /** A normal logout also retires the row, so a stolen cookie cannot outlive it. */
+    async signOut({ token }) {
+      const sid = (token as any)?.sid;
+      if (!sid) return;
+
+      try {
+        const pool = await getPool();
+        await revokeUserSession(pool, sid, "logout");
+      } catch (error) {
+        console.error("Session revoke on sign-out error:", error);
+      }
+    },
+  },
+
   callbacks: {
     async jwt({ token, user, trigger }) {
       const t = token as any;
@@ -194,6 +235,37 @@ const authOptions: NextAuthOptions = {
         t.is_banned = user.is_banned;
         t.created_at = user.created_at;
         t.updated_at = user.updated_at;
+        // The JWT is a pointer to the session row, not the session itself.
+        t.sid = user.session_id;
+      } else {
+        // The signature only proves *who* signed in; the row proves the
+        // session is still allowed to exist. This callback runs on every
+        // getServerSession() call, so a revoked device loses access on its
+        // very next request - no matter which API it calls.
+        if (!t.sid) {
+          throw new SessionRevokedError(
+            "Session is no longer valid. Please sign in again.",
+          );
+        }
+
+        try {
+          const pool = await getPool();
+          const userSession = await findActiveUserSession(pool, t.sid);
+
+          if (!userSession) {
+            throw new SessionRevokedError(
+              "Session is no longer valid. Please sign in again.",
+            );
+          }
+
+          // Sliding expiration, throttled to at most one write every 5 minutes.
+          await touchUserSession(pool, userSession);
+        } catch (error) {
+          if (error instanceof SessionRevokedError) throw error;
+
+          // A database hiccup must not sign everybody out; log and trust the JWT.
+          console.error("Session validation error:", error);
+        }
       }
 
       if (trigger === "update") {
@@ -242,6 +314,30 @@ const authOptions: NextAuthOptions = {
 
   secret: process.env.NEXTAUTH_SECRET,
   debug: process.env.NODE_ENV === "development",
+  logger: {
+    // A revoked session is an expected outcome, not an application error.
+    // Without this filter every poll from a logged-out device prints a stack trace.
+    error(code, metadata) {
+      const errorInstance =
+        metadata instanceof Error
+          ? metadata
+          : (metadata as { error?: unknown } | undefined)?.error;
+
+      if (code === "JWT_SESSION_ERROR" && errorInstance instanceof SessionRevokedError) {
+        return;
+      }
+
+      console.error(code, metadata);
+    },
+    warn(code) {
+      console.warn(code);
+    },
+    debug(code, metadata) {
+      if (process.env.NODE_ENV === "development") {
+        console.debug(code, metadata);
+      }
+    },
+  },
 };
 
 const handler = NextAuth(authOptions);

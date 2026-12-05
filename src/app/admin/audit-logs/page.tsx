@@ -22,6 +22,12 @@ import {
 } from "lucide-react";
 import axios from "axios";
 import type { AuditLog, AuditLogsResponse } from "../../../types/DTO/Audit.DTO";
+import {
+  formatActionType,
+  getAuditActionStatus,
+  getAuditStatusBg,
+  getAuditStatusColor,
+} from "../../../utils/Variables/auditDisplay.util";
 import PageWrapper from "../../(components)/PageWrapper";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
 import toast from "react-hot-toast";
@@ -93,7 +99,7 @@ export default function AuditLogsPage() {
     async (
       page: number,
       filterParams = filters,
-      itemsPerPage = pagination.items_per_page
+      itemsPerPage = pagination.items_per_page,
     ) => {
       // Prevent fetching if page is invalid
       if (
@@ -121,7 +127,7 @@ export default function AuditLogsPage() {
         if (filterParams.toDate) params.append("toDate", filterParams.toDate);
 
         const response = await axios.get<AuditLogsResponse>(
-          `/api/admin/audit-logs?${params.toString()}`
+          `/api/admin/audit-logs?${params.toString()}`,
         );
 
         if (response.data.success) {
@@ -138,7 +144,7 @@ export default function AuditLogsPage() {
         setIsInitialLoad(false);
       }
     },
-    [filters, pagination.items_per_page, pagination.total_pages]
+    [filters, pagination.items_per_page, pagination.total_pages],
   );
 
   const handleSearch = useCallback(
@@ -154,7 +160,7 @@ export default function AuditLogsPage() {
         fetchLogs(1, updatedFilters);
       }, 500);
     },
-    [filters, fetchLogs]
+    [filters, fetchLogs],
   );
 
   const handleFilterChange = useCallback(
@@ -163,7 +169,7 @@ export default function AuditLogsPage() {
       setFilters(newFilters);
       fetchLogs(1, newFilters);
     },
-    [filters, fetchLogs]
+    [filters, fetchLogs],
   );
 
   const clearFilters = useCallback(() => {
@@ -189,7 +195,7 @@ export default function AuditLogsPage() {
         fetchLogs(newPage);
       }
     },
-    [pagination.total_pages, pagination.current_page, fetchLogs]
+    [pagination.total_pages, pagination.current_page, fetchLogs],
   );
 
   const handleItemsPerPageChange = useCallback(
@@ -198,7 +204,7 @@ export default function AuditLogsPage() {
       setPagination((prev) => ({ ...prev, items_per_page: newLimit }));
       fetchLogs(1, filters, newLimit);
     },
-    [filters, fetchLogs]
+    [filters, fetchLogs],
   );
 
   useEffect(() => {
@@ -239,58 +245,6 @@ export default function AuditLogsPage() {
       default:
         return <CheckCircle className="h-4 w-4" />;
     }
-  };
-
-  const getActionStatus = (actionType: AuditLog["action_type"]) => {
-    switch (actionType) {
-      case "user_ban":
-      case "game_account_delete":
-        return "error";
-      case "user_signup":
-      case "user_unban":
-      case "game_account_create":
-        return "success";
-      case "user_update":
-      case "game_account_update":
-      case "crosstrade_update":
-      case "wallet_update":
-        return "warning";
-      default:
-        return "success";
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "success":
-        return "text-green-400";
-      case "warning":
-        return "text-amber-400";
-      case "error":
-        return "text-red-400";
-      default:
-        return "text-gray-400";
-    }
-  };
-
-  const getStatusBg = (status: string) => {
-    switch (status) {
-      case "success":
-        return "bg-green-900/20";
-      case "warning":
-        return "bg-amber-900/20";
-      case "error":
-        return "bg-red-900/20";
-      default:
-        return "bg-gray-900/20";
-    }
-  };
-
-  const formatActionType = (actionType: AuditLog["action_type"]) => {
-    return actionType
-      .split("_")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
   };
 
   const getPageNumbers = useCallback(() => {
@@ -494,7 +448,7 @@ export default function AuditLogsPage() {
               ) : (
                 <div className="divide-y divide-stone-800 select-text">
                   {logs.map((log) => {
-                    const status = getActionStatus(log.action_type);
+                    const status = getAuditActionStatus(log.action_type);
                     const isExpanded = expandedLogs.has(log.id);
 
                     return (
@@ -505,9 +459,9 @@ export default function AuditLogsPage() {
                       >
                         <div className="flex items-start space-x-3">
                           <div
-                            className={`p-2 rounded shrink-0 ${getStatusBg(
-                              status
-                            )} ${getStatusColor(status)}`}
+                            className={`p-2 rounded shrink-0 ${getAuditStatusBg(
+                              status,
+                            )} ${getAuditStatusColor(status)}`}
                           >
                             {getActionIcon(log.action_type)}
                           </div>
@@ -541,9 +495,9 @@ export default function AuditLogsPage() {
                                   )}
                               </div>
                               <span
-                                className={`inline-flex items-center rounded px-2 py-1 text-xs ${getStatusBg(
-                                  status
-                                )} ${getStatusColor(status)} whitespace-nowrap`}
+                                className={`inline-flex items-center rounded px-2 py-1 text-xs ${getAuditStatusBg(
+                                  status,
+                                )} ${getAuditStatusColor(status)} whitespace-nowrap`}
                               >
                                 {formatActionType(log.action_type)}
                               </span>
@@ -610,7 +564,7 @@ export default function AuditLogsPage() {
                                                 : String(value)}
                                             </span>
                                           </div>
-                                        )
+                                        ),
                                       )}
                                     </div>
                                   </div>
