@@ -6,10 +6,12 @@ import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util
 import { logAudit } from "../../../../utils/Variables/AuditLogger.util";
 import { AuditActor } from "../../../../types/Admin/AuditLogger/auditLogger.type";
 import { getServerSession } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import { authOptions } from "../../auth/[...nextauth]/route";
 import { isUserBanned } from "../../../../utils/Variables/getUserBanned";
 import { isValidEmail } from "../../../../utils/Validator/NextAuth.util";
 import { PASSWORD_REGEX } from "../../../../utils/Validator/Password.util";
+import { revokeAllUserSessions } from "../../../../utils/Auth/UserSession.util";
 
 const USER_COLUMNS = `
   id,
@@ -79,6 +81,7 @@ export async function GET(request: NextRequest) {
     const guarded = await guard();
     if (guarded instanceof NextResponse) return guarded;
 
+    const { session } = guarded;
     const email = request.nextUrl.searchParams
       .get("email")
       ?.trim()
@@ -104,7 +107,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, data: user }, { status: 200 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: { ...user, is_self: user.id === session.user.id },
+      },
+      { status: 200 },
+    );
   } catch (error: unknown) {
     console.error("Reset password lookup error:", error);
     return NextResponse.json(
@@ -165,6 +174,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isSelf = user.id === session.user.id;
+
+    // An admin may change their own password here. Keep this device signed
+    // in; every other session of theirs is still revoked.
+    let currentSessionId: string | undefined;
+    if (isSelf) {
+      const token = await getToken({
+        req: request,
+        secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
+      });
+      if (typeof token?.sid === "string") currentSessionId = token.sid;
+    }
+
     await initServer();
     const pool = db();
     const now = getCurrentDateTime();
@@ -181,6 +203,15 @@ export async function POST(request: NextRequest) {
       [passwordHash, now, user.id],
     );
 
+    // A reset signs out every device, except the admin's own device when
+    // they are the account being changed.
+    const revokedSessions = await revokeAllUserSessions(
+      pool,
+      user.id,
+      "admin_password_reset",
+      currentSessionId,
+    );
+
     const actor: AuditActor = {
       user_id: session.user.id,
       email: session.user.email,
@@ -190,22 +221,30 @@ export async function POST(request: NextRequest) {
     await logAudit(
       actor,
       "admin_action",
-      `@${actor.name} reset the password for @${user.username}`,
+      isSelf
+        ? `@${actor.name} changed their own password`
+        : `@${actor.name} reset the password for @${user.username}`,
       {
         target_user_id: user.id,
         target_username: user.username,
+        is_self: isSelf,
+        sessions_revoked: revokedSessions,
       },
     );
 
     return NextResponse.json(
       {
         success: true,
-        message: `Password updated for @${user.username}`,
+        message: isSelf
+          ? "Your password has been updated. Other devices have been signed out."
+          : `Password updated for @${user.username}`,
         data: {
           ...user,
           updated_at: now,
           failed_login_attempts: 0,
           login_locked_until: null,
+          is_self: isSelf,
+          sessions_revoked: revokedSessions,
         },
       },
       { status: 200 },

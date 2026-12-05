@@ -141,7 +141,6 @@ export default function SettingsPage() {
       });
 
       if (response.data.success) {
-        toast.success("Password changed successfully!");
         setFormData({
           currentPassword: "",
           newPassword: "",
@@ -156,6 +155,10 @@ export default function SettingsPage() {
           hasNumber: false,
           hasSpecialChar: false,
         });
+
+        toast.success(
+          response.data.message || "Password changed successfully!",
+        );
       }
     } catch (err: unknown) {
       const message = getAxiosErrorMessage(err, "Error changing password");
@@ -185,67 +188,9 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start max-w-6xl">
-          {/* Left panel: password rules */}
-          <aside className="lg:col-span-1 space-y-4 order-2 lg:order-1">
-            <div className="bg-stone-900/40 border border-stone-800 rounded-lg p-5">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-600/10">
-                  <ShieldCheck className="h-5 w-5 text-blue-400" />
-                </div>
-                <div>
-                  <h2 className="text-white font-medium">Password Security</h2>
-                  <p className="text-stone-500 text-sm mt-0.5">
-                    A strong password keeps your account safe
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2">
-                <ChecklistItem
-                  checked={passwordChecks.minLength}
-                  label="At least 8 characters"
-                  error={
-                    formData.newPassword.length > 0 && !passwordChecks.minLength
-                  }
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasUpperCase}
-                  label="One uppercase letter"
-                  error={
-                    formData.newPassword.length > 0 &&
-                    !passwordChecks.hasUpperCase
-                  }
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasLowerCase}
-                  label="One lowercase letter"
-                  error={
-                    formData.newPassword.length > 0 &&
-                    !passwordChecks.hasLowerCase
-                  }
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasNumber}
-                  label="One number"
-                  error={
-                    formData.newPassword.length > 0 && !passwordChecks.hasNumber
-                  }
-                />
-                <ChecklistItem
-                  checked={passwordChecks.hasSpecialChar}
-                  label="One special character"
-                  error={
-                    formData.newPassword.length > 0 &&
-                    !passwordChecks.hasSpecialChar
-                  }
-                />
-              </div>
-            </div>
-          </aside>
-
-          {/* Right: the form */}
-          <section className="lg:col-span-2 order-1 lg:order-2">
+        <div className="space-y-4">
+          {/* Change password form */}
+          <section>
             <div className="bg-stone-900/40 border border-stone-800 rounded-lg overflow-hidden">
               {/* Section Header */}
               <div className="p-6 border-b border-stone-800">
@@ -418,6 +363,64 @@ export default function SettingsPage() {
               </form>
             </div>
           </section>
+
+          {/* Password rules */}
+          <aside className="space-y-4">
+            <div className="bg-stone-900/40 border border-stone-800 rounded-lg p-5">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-blue-600/10">
+                  <ShieldCheck className="h-5 w-5 text-blue-400" />
+                </div>
+                <div>
+                  <h2 className="text-white font-medium">Password Security</h2>
+                  <p className="text-stone-500 text-sm mt-0.5">
+                    A strong password keeps your account safe
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <ChecklistItem
+                  checked={passwordChecks.minLength}
+                  label="At least 8 characters"
+                  error={
+                    formData.newPassword.length > 0 && !passwordChecks.minLength
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasUpperCase}
+                  label="One uppercase letter"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasUpperCase
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasLowerCase}
+                  label="One lowercase letter"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasLowerCase
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasNumber}
+                  label="One number"
+                  error={
+                    formData.newPassword.length > 0 && !passwordChecks.hasNumber
+                  }
+                />
+                <ChecklistItem
+                  checked={passwordChecks.hasSpecialChar}
+                  label="One special character"
+                  error={
+                    formData.newPassword.length > 0 &&
+                    !passwordChecks.hasSpecialChar
+                  }
+                />
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
     </PageWrapper>

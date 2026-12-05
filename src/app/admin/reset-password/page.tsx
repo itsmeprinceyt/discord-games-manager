@@ -155,7 +155,8 @@ export default function ResetPasswordPage() {
                 Reset Password
               </h1>
               <p className="text-stone-400 text-sm">
-                Set a new password for any user by their email address
+                Set a new password for any user by their email address,
+                including your own account
               </p>
             </div>
           </div>
@@ -270,6 +271,14 @@ export default function ResetPasswordPage() {
                 <p className="mt-3 font-mono text-[11px] text-stone-600">
                   ID {user.id}
                 </p>
+
+                {user.is_self && (
+                  <p className="mt-3 flex items-start gap-1.5 text-xs text-blue-400/90">
+                    <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                    This is your own account. You stay signed in on this
+                    device; your other sessions will be signed out.
+                  </p>
+                )}
               </div>
             )}
           </div>

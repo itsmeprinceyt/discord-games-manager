@@ -21,6 +21,12 @@ export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawCallbackUrl = searchParams.get("callbackUrl");
+  const reason = searchParams.get("reason");
+
+  const reasonMessage =
+    reason === "session_revoked"
+      ? "Your session ended. Please sign in again."
+      : "";
 
   const callbackUrl =
     rawCallbackUrl && rawCallbackUrl.startsWith("/")
@@ -78,6 +84,12 @@ export default function LoginPage() {
             {error && (
               <div className="mb-4 p-3 bg-red-900/30 border border-red-800 text-red-400 rounded text-sm">
                 {error}
+              </div>
+            )}
+
+            {!error && reasonMessage && (
+              <div className="mb-4 p-3 bg-blue-900/20 border border-blue-800 text-blue-300 rounded text-sm">
+                {reasonMessage}
               </div>
             )}
 

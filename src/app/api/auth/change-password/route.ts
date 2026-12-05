@@ -6,7 +6,10 @@ import { getCurrentDateTime } from "../../../../utils/Variables/getDateTime.util
 import { logAudit } from "../../../../utils/Variables/AuditLogger.util";
 import { AuditActor } from "../../../../types/Admin/AuditLogger/auditLogger.type";
 import { getServerSession } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import { authOptions } from "../[...nextauth]/route";
+import { PASSWORD_REGEX } from "../../../../utils/Validator/Password.util";
+import { revokeAllUserSessions } from "../../../../utils/Auth/UserSession.util";
 
 export async function POST(request: NextRequest) {
   try {
@@ -39,8 +42,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
-    if (!passwordRegex.test(trimmedNewPassword)) {
+    if (!PASSWORD_REGEX.test(trimmedNewPassword)) {
       return NextResponse.json(
         {
           error: "New password must contain at least one letter and one number",
@@ -53,6 +55,15 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // The JWT points at this device's row, so the change can keep this session
+    // alive while revoking every other device.
+    const token = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET,
+    });
+    const currentSessionId =
+      typeof token?.sid === "string" ? token.sid : undefined;
 
     await initServer();
     const pool = db();
@@ -99,6 +110,15 @@ export async function POST(request: NextRequest) {
       [newPasswordHash, now, dbUser.id]
     );
 
+    // Every device that was signed in with the old password loses access, but
+    // the device that made the change stays signed in.
+    const revokedSessions = await revokeAllUserSessions(
+      pool,
+      dbUser.id,
+      "password_change",
+      currentSessionId
+    );
+
     const auditActor: AuditActor = {
       user_id: dbUser.id,
       email: dbUser.email,
@@ -109,13 +129,16 @@ export async function POST(request: NextRequest) {
       auditActor,
       "user_update",
       `@${dbUser.username} changed their password`,
-      {}
+      { sessions_revoked: revokedSessions }
     );
 
     return NextResponse.json(
       {
         success: true,
-        message: "Password changed successfully",
+        message: currentSessionId
+          ? "Password changed successfully. Other devices have been signed out."
+          : "Password changed successfully",
+        sessions_revoked: revokedSessions,
       },
       { status: 200 }
     );

@@ -181,7 +181,7 @@ export default function Navbar() {
                         <button
                           onClick={async () => {
                             setIsUserMenuOpen(false);
-                            await signOut({ callbackUrl: "/login" });
+                            await signOut({ callbackUrl: "/" });
                           }}
                           className="w-full flex items-center px-4 py-2 text-sm text-stone-300 hover:bg-stone-800 hover:text-white transition-colors cursor-pointer"
                         >
@@ -300,7 +300,7 @@ export default function Navbar() {
                   <button
                     onClick={async () => {
                       setIsMobileMenuOpen(false);
-                      await signOut({ callbackUrl: "/login" });
+                      await signOut({ callbackUrl: "/" });
                     }}
                     className="w-full flex items-center px-4 py-2 text-sm text-stone-300 hover:bg-stone-800 hover:text-white transition-colors cursor-pointer"
                   >
