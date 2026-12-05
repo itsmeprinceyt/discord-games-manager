@@ -2,9 +2,9 @@
 import fs from "fs";
 import path from "path";
 import type { Pool, PoolConnection } from "mysql2/promise";
+import { setupIndexes } from "./create.index.db";
 import MIGRATIONS_TABLE_SQL from "./migration.table.db";
 import { getProduction } from "../../utils/Variables/getProduction.util";
-import { setupIndexes } from "./create.index.db";
 
 /**
  * Splits a MySQL script into individual statements, honoring `DELIMITER`
