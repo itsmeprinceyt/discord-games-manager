@@ -38,81 +38,14 @@ import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
 import SmoothAreaChart, {
   type ChartPoint,
 } from "../../(components)/Charts/SmoothAreaChart";
-import DetailedTradeList, {
-  type AnalyticsTrade,
-} from "../../(components)/Analytics/DetailedTradeList";
-
-interface YearlyAnalytics {
-  year: number;
-  year_code: string;
-  trade_count: number;
-  total_usd_amount: number;
-  total_inr_amount: number;
-  total_usd_converted_to_inr: number;
-  total_combined_inr: number;
-  usd_trades_count: number;
-  inr_trades_count: number;
-  average_trade_value_inr: number;
-}
-
-interface MonthlyAnalytics {
-  month: string;
-  year: number;
-  month_code: string;
-  trade_count: number;
-  total_usd_amount: number;
-  total_inr_amount: number;
-  total_usd_converted_to_inr: number;
-  total_combined_inr: number;
-  trades: AnalyticsTrade[];
-}
-
-interface CurrencyBreakdown {
-  count: number;
-  total: number;
-  percentage: string | number;
-}
-
-interface AnalyticsSummary {
-  total_trades: number;
-  total_usd_amount: number;
-  total_inr_amount: number;
-  total_usd_converted_to_inr: number;
-  total_combined_inr: number;
-  average_trade_value_inr: number;
-  currency_breakdown: {
-    usd: CurrencyBreakdown;
-    inr: CurrencyBreakdown;
-  };
-}
-
-interface AnalyticsMeta {
-  generated_at: string;
-  user_id: string;
-  total_months: number;
-  total_years: number;
-}
-
-interface AnalyticsData {
-  yearly_analytics: YearlyAnalytics[];
-  monthly_analytics: MonthlyAnalytics[];
-  summary: AnalyticsSummary;
-  meta: AnalyticsMeta;
-}
-
-interface AnalyticsResponse {
-  success: boolean;
-  data: AnalyticsData;
-}
-
-interface PieChartDataPoint {
-  name: string;
-  label: string;
-  value: number;
-  percentage: number;
-  currency: string;
-  color: string;
-}
+import DetailedTradeList from "../../(components)/Analytics/DetailedTradeList";
+import type {
+  AnalyticsData,
+  AnalyticsResponse,
+  MonthlyAnalytics,
+  PieChartDataPoint,
+  YearlyAnalytics,
+} from "../../../types/DTO/Account.Analytics.DTO";
 
 const ACCOUNT_COLORS = [
   "#4ade80",
