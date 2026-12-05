@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { ExternalLink, User, Wallet } from "lucide-react";
+import { formatCurrencyAmount } from "../../../utils/Variables/crosstradeDisplay.util";
 
 export interface AnalyticsTrade {
   id: string;
@@ -20,6 +21,9 @@ export interface AnalyticsTrade {
   bot_account_name?: string | null;
   traded?: boolean;
   paid?: boolean;
+  transaction_id?: string | null;
+  sold_currencies?: number | null;
+  bot_currency_name?: string | null;
 }
 
 interface DetailedTradeListProps {
@@ -71,7 +75,9 @@ function groupTradesByDay(trades: AnalyticsTrade[]): DayGroup[] {
             year: "numeric",
           })
         : "Unknown date",
-      weekday: valid ? parsed.toLocaleDateString("en-US", { weekday: "short" }) : "",
+      weekday: valid
+        ? parsed.toLocaleDateString("en-US", { weekday: "short" })
+        : "",
       trades: [trade],
       total: trade.combined_inr_value ?? 0,
     });
@@ -82,7 +88,7 @@ function groupTradesByDay(trades: AnalyticsTrade[]): DayGroup[] {
     .map((group) => ({
       ...group,
       trades: [...group.trades].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
       ),
     }));
 }
@@ -113,14 +119,20 @@ function TradeRow({
   const parsed = new Date(trade.date);
   const time = Number.isNaN(parsed.getTime())
     ? "--:--"
-    : parsed.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    : parsed.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
   const currencyLabel = trade.currency === "usd" ? "USD" : "INR";
   const currencyBadge =
     trade.currency === "usd"
       ? "border-green-900/50 bg-green-900/20 text-green-400"
       : "border-amber-900/50 bg-amber-900/20 text-amber-400";
   const via = trade.crosstrade_via ? VIA_LABELS[trade.crosstrade_via] : null;
-  const rateNote = trade.rate && trade.rate.trim() && trade.rate.trim().toUpperCase() !== "N/A" ? trade.rate.trim() : null;
+  const rateNote =
+    trade.rate && trade.rate.trim() && trade.rate.trim().toUpperCase() !== "N/A"
+      ? trade.rate.trim()
+      : null;
   const showNet = trade.net_amount !== trade.amount_received;
 
   return (
@@ -180,6 +192,28 @@ function TradeRow({
         {rateNote && (
           <span>
             Rate <span className="text-stone-400">{rateNote}</span>
+          </span>
+        )}
+        {trade.sold_currencies != null && (
+          <span>
+            Sold{" "}
+            <span className="text-stone-300">
+              {formatCurrencyAmount(
+                trade.sold_currencies,
+                trade.bot_currency_name,
+              )}
+            </span>
+          </span>
+        )}
+        {trade.transaction_id && (
+          <span
+            className="inline-block max-w-[16rem] truncate align-bottom"
+            title={trade.transaction_id}
+          >
+            Txn{" "}
+            <span className="font-mono text-stone-400">
+              {trade.transaction_id}
+            </span>
           </span>
         )}
         {trade.traded_with && (
@@ -265,4 +299,3 @@ export default function DetailedTradeList({
     </div>
   );
 }
-

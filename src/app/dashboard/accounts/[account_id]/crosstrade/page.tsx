@@ -25,6 +25,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../../../utils/Variables/getAxiosError.util";
 import {
+  formatCurrencyAmount,
   formatTradeAmount,
   getPaymentMethodText,
   getTradeStatusColor,
@@ -235,6 +236,9 @@ export default function CrossTradeManager() {
                           BOT
                         </th>
                         <th className="text-left p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
+                          C-AMOUNT
+                        </th>
+                        <th className="text-left p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
                           CROSSTRADE
                         </th>
                         <th className="text-left p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
@@ -254,6 +258,9 @@ export default function CrossTradeManager() {
                         </th>
                         <th className="text-left p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
                           VIA
+                        </th>
+                        <th className="text-left p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
+                          TRANSACTION ID
                         </th>
                         <th className="text-center p-4 text-stone-400 text-sm font-medium whitespace-nowrap">
                           TRADE
@@ -286,6 +293,16 @@ export default function CrossTradeManager() {
                                 <span className="text-white">
                                   {trade.bot_name}
                                 </span>
+                              </div>
+                            </td>
+
+                            {/* C-AMOUNT */}
+                            <td className="p-4">
+                              <div className="text-white font-medium whitespace-nowrap">
+                                {formatCurrencyAmount(
+                                  trade.sold_currencies,
+                                  trade.bot_currency_name,
+                                )}
                               </div>
                             </td>
 
@@ -376,6 +393,16 @@ export default function CrossTradeManager() {
                               </div>
                             </td>
 
+                            {/* Transaction ID */}
+                            <td className="p-4">
+                              <div
+                                className="max-w-48 truncate font-mono text-stone-300"
+                                title={trade.transaction_id || undefined}
+                              >
+                                {trade.transaction_id || "--"}
+                              </div>
+                            </td>
+
                             {/* Traded */}
                             <td className="p-4 text-nowrap">
                               <div
@@ -427,7 +454,7 @@ export default function CrossTradeManager() {
                           {/* Expanded Details Row */}
                           {expandedTradeId === trade.id && (
                             <tr className="bg-black/20 border-b border-stone-800">
-                              <td colSpan={11} className="p-0">
+                              <td colSpan={14} className="p-0">
                                 <div className="p-6 border-t border-stone-800">
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
                                     {/* Trade Details */}
@@ -464,6 +491,15 @@ export default function CrossTradeManager() {
                                                 trade.crosstrade_via,
                                               )}
                                             </div>
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <div className="text-stone-400 mb-1">
+                                            Transaction ID
+                                          </div>
+                                          <div className="text-white font-mono break-all">
+                                            {trade.transaction_id || "--"}
                                           </div>
                                         </div>
 
@@ -531,6 +567,20 @@ export default function CrossTradeManager() {
                                             </div>
                                           )}
                                         </div>
+
+                                        {trade.sold_currencies != null && (
+                                          <div>
+                                            <div className="text-stone-400  mb-1">
+                                              Currency Amount (sold)
+                                            </div>
+                                            <div className="text-white font-medium">
+                                              {formatCurrencyAmount(
+                                                trade.sold_currencies,
+                                                trade.bot_currency_name,
+                                              )}
+                                            </div>
+                                          </div>
+                                        )}
 
                                         {trade.rate && (
                                           <div>

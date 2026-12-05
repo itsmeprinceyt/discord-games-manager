@@ -23,6 +23,7 @@ import toast from "react-hot-toast";
 import { useParams } from "next/navigation";
 import getAxiosErrorMessage from "../../../../../utils/Variables/getAxiosError.util";
 import { formatDateTime } from "../../../../../utils/main.util";
+import { formatCurrencyAmount } from "../../../../../utils/Variables/crosstradeDisplay.util";
 import Loader from "../../../../(components)/Loader";
 import PageWrapper from "../../../../(components)/PageWrapper";
 import AnalyticsTooltip from "../../../../(components)/Analytics/AnalyticsTooltip";
@@ -693,6 +694,28 @@ export default function AccountAnalyticsLogs() {
                             <span className="text-stone-500">Rate:</span>
                             <span className="ml-1 text-stone-300">
                               {trade.rate}
+                            </span>
+                          </div>
+                        )}
+                        {trade.sold_currencies != null && (
+                          <div>
+                            <span className="text-stone-500">Sold:</span>
+                            <span className="ml-1 text-stone-300">
+                              {formatCurrencyAmount(
+                                trade.sold_currencies,
+                                trade.bot_currency_name,
+                              )}
+                            </span>
+                          </div>
+                        )}
+                        {trade.transaction_id && (
+                          <div className="min-w-0">
+                            <span className="text-stone-500">Txn:</span>
+                            <span
+                              className="ml-1 inline-block max-w-48 truncate align-bottom font-mono text-stone-300"
+                              title={trade.transaction_id}
+                            >
+                              {trade.transaction_id}
                             </span>
                           </div>
                         )}

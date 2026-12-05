@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS crosstrades (
     traded BOOLEAN NOT NULL DEFAULT TRUE,
     paid BOOLEAN NOT NULL DEFAULT TRUE,
     note VARCHAR(250) DEFAULT NULL,
+    transaction_id VARCHAR(100) DEFAULT NULL,
+    sold_currencies INT DEFAULT NULL,
     created_at VARCHAR(30) NOT NULL,
     updated_at VARCHAR(30) NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,

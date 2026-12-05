@@ -81,6 +81,8 @@ export function exportAnalyticsCsv(
     "USD Converted to INR": trade.usd_converted_to_inr || "N/A",
     "Combined INR Value": trade.combined_inr_value || "N/A",
     "Traded With": trade.traded_with || "N/A",
+    "Transaction ID": trade.transaction_id || "N/A",
+    "Currency Amount": trade.sold_currencies ?? "N/A",
     Rate: trade.rate || "N/A",
     Note: trade.note || "N/A",
   }));

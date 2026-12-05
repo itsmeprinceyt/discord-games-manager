@@ -43,6 +43,8 @@ interface CrossTrade {
   traded: boolean;
   paid: boolean;
   note: string;
+  transaction_id?: string | null;
+  sold_currencies?: number | null;
   bot_name?: string;
 }
 
@@ -71,6 +73,8 @@ interface CrossTradeFormData {
   traded: boolean;
   paid: boolean;
   note: string;
+  transaction_id: string;
+  sold_currencies: string;
   selected_bot_id?: string;
   deduct_from_wallet?: boolean;
   deducted_amount?: number;
@@ -179,6 +183,8 @@ export default function CrossTradeAddEditModal({
         traded: tradeToEdit.traded,
         paid: tradeToEdit.paid,
         note: tradeToEdit.note || "",
+        transaction_id: tradeToEdit.transaction_id || "",
+        sold_currencies: tradeToEdit.sold_currencies?.toString() || "",
         selected_bot_id: selectedBotId,
         deduct_from_wallet: false,
         deducted_amount: 0,
@@ -200,6 +206,8 @@ export default function CrossTradeAddEditModal({
       traded: true,
       paid: true,
       note: "",
+      transaction_id: "",
+      sold_currencies: "",
       selected_bot_id: resolvedBots.length > 0 ? resolvedBots[0].id : "",
       deduct_from_wallet: false,
       deducted_amount: 0,
@@ -419,6 +427,19 @@ export default function CrossTradeAddEditModal({
     }
   };
 
+  const handleSoldCurrenciesChange = (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const { value } = e.target;
+
+    if (value === "" || /^\d+$/.test(value)) {
+      setFormData((prev) => ({
+        ...prev,
+        sold_currencies: value,
+      }));
+    }
+  };
+
   const handleBypassWalletChange = (val: string) => {
     if (val === "" || /^\d+$/.test(val)) {
       setBypassWalletBalance(val);
@@ -619,6 +640,8 @@ export default function CrossTradeAddEditModal({
       traded: true,
       paid: true,
       note: "",
+      transaction_id: "",
+      sold_currencies: "",
       selected_bot_id:
         formData.selected_bot_id ||
         (resolvedBots.length > 0 ? resolvedBots[0].id : ""),
@@ -819,6 +842,14 @@ export default function CrossTradeAddEditModal({
       }
     }
 
+    if (isEditing && formData.sold_currencies !== "") {
+      const soldNum = parseInt(formData.sold_currencies, 10);
+      if (isNaN(soldNum) || soldNum <= 0) {
+        toast.error("Sold currencies must be a whole number greater than 0");
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -828,6 +859,16 @@ export default function CrossTradeAddEditModal({
         return;
       }
       const isoDate = localDate.toISOString();
+
+      // On create the sold amount is whatever was deducted from the wallet; on
+      // edit the dedicated "Sold Currencies" input owns it and nothing else.
+      const soldCurrenciesValue = isEditing
+        ? formData.sold_currencies === ""
+          ? null
+          : parseInt(formData.sold_currencies, 10)
+        : showWalletDeduction && parseInt(deductAmount, 10) > 0
+          ? parseInt(deductAmount, 10)
+          : null;
 
       const requestData: CrossTradeRequestAPI = {
         crosstrade_date: isoDate,
@@ -846,6 +887,8 @@ export default function CrossTradeAddEditModal({
         traded: formData.traded,
         paid: formData.paid,
         note: formData.note.trim() || null,
+        transaction_id: formData.transaction_id.trim() || null,
+        sold_currencies: soldCurrenciesValue,
         deduct_from_wallet: showWalletDeduction,
         deducted_amount: deductAmount ? parseInt(deductAmount, 10) : null,
         bypass_wallet_balance: isBypassingWallet
@@ -1099,6 +1142,9 @@ export default function CrossTradeAddEditModal({
                             className="w-full p-2.5 bg-stone-900/50 border border-stone-700 rounded-lg text-white focus:outline-none"
                             placeholder="Enter amount"
                           />
+                          <p className="text-xs text-stone-500">
+                            Saved with the trade as the sold currency amount.
+                          </p>
 
                           {deductAmount && walletInfo && (
                             <>
@@ -1225,6 +1271,27 @@ export default function CrossTradeAddEditModal({
             </p>
           </div>
 
+          {isEditing && tradeToEdit?.sold_currencies != null && (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-stone-300 mb-2">
+                Sold Currencies
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                name="sold_currencies"
+                value={formData.sold_currencies}
+                onChange={handleSoldCurrenciesChange}
+                placeholder="Currency amount sold"
+                className="w-full p-2.5 bg-stone-900/50 border border-stone-700 rounded-lg text-white focus:outline-none focus:border-blue-600"
+              />
+              <p className="text-xs text-stone-500">
+                Updates only this value — the wallet balance is not touched.
+                Clear it to remove the amount.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-2">
             <label className="block text-sm font-medium text-stone-300 mb-2">
               Payment Method <span className="text-red-400">*</span>
@@ -1248,6 +1315,24 @@ export default function CrossTradeAddEditModal({
                 </>
               )}
             </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-stone-300 mb-2">
+              Transaction ID
+            </label>
+            <input
+              type="text"
+              name="transaction_id"
+              value={formData.transaction_id}
+              onChange={handleInputChange}
+              maxLength={100}
+              placeholder="Payment reference (optional)"
+              className="w-full p-2.5 bg-stone-900/50 border border-stone-700 rounded-lg text-white focus:outline-none focus:border-blue-600"
+            />
+            <p className="text-xs text-stone-500">
+              {formData.transaction_id.length}/100
+            </p>
           </div>
 
           <div className="space-y-2">

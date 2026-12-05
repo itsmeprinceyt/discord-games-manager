@@ -11,6 +11,7 @@ import { parsePagination } from "../../../../utils/Variables/pagination.util";
 interface UserCrossTradeLog {
   id: string;
   bot_name: string;
+  bot_currency_name: string;
   bot_account_id: string;
   bot_account_name: string;
   crosstrade_date: string;
@@ -26,6 +27,8 @@ interface UserCrossTradeLog {
   traded: boolean;
   paid: boolean;
   note: string | null;
+  transaction_id: string | null;
+  sold_currencies: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -168,9 +171,12 @@ export async function GET(request: Request) {
           ct.traded,
           ct.paid,
           ct.note,
+          ct.transaction_id,
+          ct.sold_currencies,
           ct.created_at,
           ct.updated_at,
           sb.name AS bot_name,
+          sb.currency_name AS bot_currency_name,
           ba.id AS bot_account_id,
           ba.name AS bot_account_name
        FROM crosstrades ct
@@ -204,6 +210,7 @@ export async function GET(request: Request) {
           id: trade.id,
           crosstrade_date: trade.crosstrade_date,
           bot_name: trade.bot_name,
+          bot_currency_name: trade.bot_currency_name,
           bot_account_id: trade.bot_account_id,
           bot_account_name: trade.bot_account_name,
           currency: trade.currency,
@@ -220,6 +227,12 @@ export async function GET(request: Request) {
           traded: Boolean(trade.traded),
           paid: Boolean(trade.paid),
           note: trade.note,
+          transaction_id: trade.transaction_id ?? null,
+          sold_currencies:
+            trade.sold_currencies === null ||
+            trade.sold_currencies === undefined
+              ? null
+              : Number(trade.sold_currencies),
           created_at: trade.created_at,
           updated_at: trade.updated_at,
         }))
