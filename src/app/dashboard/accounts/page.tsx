@@ -16,6 +16,7 @@ import {
   TriangleDashed,
   CircleDashed,
   Ban,
+  Layers,
 } from "lucide-react";
 import axios from "axios";
 import PageWrapper from "../../(components)/PageWrapper";
@@ -46,6 +47,7 @@ import CountdownTimer from "../../(components)/CountdownTimer";
 import TodoModal from "../../(components)/DynamicComponent/TodoModal";
 import Loader from "../../(components)/Loader";
 import MarkdownRenderer from "../../(components)/MarkdownRenderer";
+import MassUpdateModal from "../../(components)/Balance/MassUpdateModal";
 
 interface AddAccountFormData {
   name: string;
@@ -95,6 +97,8 @@ export default function ManageAccounts() {
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   const [selectedBotName, setSelectedBotName] = useState<string>("");
 
+  const [showMassUpdateModal, setShowMassUpdateModal] =
+    useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [accountToDelete, setAccountToDelete] = useState<{
     id: string;
@@ -330,7 +334,7 @@ export default function ManageAccounts() {
       <div className="min-h-screen p-4 md:p-6">
         {/* Header */}
         <div className="mb-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl md:text-3xl font-medium text-white mb-2">
                 Manage Accounts
@@ -339,13 +343,22 @@ export default function ManageAccounts() {
                 View and manage all your game accounts in one place
               </p>
             </div>
-            <button
-              onClick={handleAddAccount}
-              className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
-            >
-              <Plus className="h-4 w-4" />
-              Add New Account
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setShowMassUpdateModal(true)}
+                className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
+              >
+                <Layers className="h-4 w-4" />
+                Mass Update
+              </button>
+              <button
+                onClick={handleAddAccount}
+                className={`flex text-xs items-center justify-center gap-2 p-3 ${BLUE_Button} text-white rounded cursor-pointer`}
+              >
+                <Plus className="h-4 w-4" />
+                Add New Account
+              </button>
+            </div>
           </div>
         </div>
 
@@ -908,6 +921,13 @@ export default function ManageAccounts() {
           </div>
         )}
       </div>
+
+      <MassUpdateModal
+        accounts={accounts}
+        isOpen={showMassUpdateModal}
+        onClose={() => setShowMassUpdateModal(false)}
+        onUpdate={fetchAccounts}
+      />
 
       <TodoModal
         account_id={String(selectedBotId)}

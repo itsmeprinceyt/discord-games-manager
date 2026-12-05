@@ -308,8 +308,8 @@ export default function CustomVoteModal({
   const allSelected =
     votableAccounts.length > 0 && selectedIds.size === votableAccounts.length;
   const someSelected = selectedIds.size > 0 && !allSelected;
-  // An account whose bots are all unticked is unticked too, so this only reads
-  // true for the instant before applyPick lands — it drives the row's hint.
+  // True for an account left expanded with every bot unticked — the row then
+  // explains why the account itself is no longer ticked.
   const isEmptyPick = (account: BotAccountResponse) =>
     (selectedBots[account.id]?.size ?? 0) === 0;
 
