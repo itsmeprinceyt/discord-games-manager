@@ -6,6 +6,7 @@ const ACCOUNT_NORMAL_ACCOUNT_KEY: string =
   "games_manager_pro:accounts_section_all";
 const ACCOUNT_BLACKLISTED_ACCOUNT_KEY: string =
   "games_manager_pro:accounts_section_blacklisted";
+const CUSTOM_VOTE_STATE_KEY: string = "games_manager_pro:custom_vote:selection";
 //===================================================================================//
 
 /**
@@ -126,4 +127,5 @@ export {
   SIDEBAR_STATE_KEY,
   ACCOUNT_NORMAL_ACCOUNT_KEY,
   ACCOUNT_BLACKLISTED_ACCOUNT_KEY,
+  CUSTOM_VOTE_STATE_KEY,
 };
