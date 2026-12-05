@@ -2,29 +2,10 @@
 import { useMemo } from "react";
 import { ExternalLink, User, Wallet } from "lucide-react";
 import { formatCurrencyAmount } from "../../../utils/Variables/crosstradeDisplay.util";
+import type { Trade } from "../../../types/DTO/Account.Analytics.DTO";
 
-export interface AnalyticsTrade {
-  id: string;
-  date: string;
-  currency: "usd" | "inr";
-  amount_received: number;
-  net_amount: number;
-  conversion_rate: number | null;
-  usd_converted_to_inr: number | null;
-  combined_inr_value: number | null;
-  traded_with: string | null;
-  rate: string | null;
-  note: string | null;
-  crosstrade_via?: "upi" | "paypal" | "wise" | null;
-  trade_with_name?: string | null;
-  trade_link?: string | null;
-  bot_account_name?: string | null;
-  traded?: boolean;
-  paid?: boolean;
-  transaction_id?: string | null;
-  sold_currencies?: number | null;
-  bot_currency_name?: string | null;
-}
+/** A crosstrade row as rendered in the analytics detail list. */
+export type AnalyticsTrade = Trade;
 
 interface DetailedTradeListProps {
   trades: AnalyticsTrade[];
