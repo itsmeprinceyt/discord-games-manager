@@ -22,6 +22,17 @@ import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
 import toast from "react-hot-toast";
 import { formatDateTime } from "../../../utils/main.util";
 import PageWrapper from "../../(components)/PageWrapper";
+import AnalyticsTooltip from "../../(components)/Analytics/AnalyticsTooltip";
+import {
+  exportAnalyticsCsv,
+  formatAnalyticsCurrency,
+  formatAnalyticsNumber,
+  formatCompactCurrency,
+  getAdditionalStats,
+  getPieChartData,
+  getSelectedMonthData,
+  getSelectedYearData,
+} from "../../(components)/Analytics/analytics.util";
 import Loader from "../../(components)/Loader";
 import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
 import SmoothAreaChart, {
@@ -102,33 +113,6 @@ interface PieChartDataPoint {
   currency: string;
   color: string;
 }
-
-interface TooltipProps {
-  active?: boolean;
-  payload?: Array<{ payload: PieChartDataPoint }>;
-}
-
-const CustomTooltip: React.FC<TooltipProps> = ({ active, payload }) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    return (
-      <div className="bg-stone-900 border border-stone-700 rounded-lg p-3 shadow-xl">
-        <p className="text-white text-sm font-medium mb-1">{data.name}</p>
-        <p className="text-stone-300 text-xs">
-          Amount: {data.currency === "USD" ? "$" : "₹"}
-          {data.value.toLocaleString("en-IN", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </p>
-        <p className="text-stone-400 text-xs mt-1">
-          {data.percentage.toFixed(1)}% of total
-        </p>
-      </div>
-    );
-  }
-  return null;
-};
 
 const ACCOUNT_COLORS = [
   "#4ade80",
@@ -393,108 +377,6 @@ export default function AnalyticsLogs() {
     load();
   }, [fetchAnalytics]);
 
-  const getSelectedMonthData = (): MonthlyAnalytics | null => {
-    if (!analytics || !selectedMonth) return null;
-    return (
-      analytics.monthly_analytics.find((m) => m.month_code === selectedMonth) ||
-      null
-    );
-  };
-
-  const getSelectedYearData = (): YearlyAnalytics | null => {
-    if (!analytics || !selectedYear) return null;
-    return (
-      analytics.yearly_analytics.find((y) => y.year_code === selectedYear) ||
-      null
-    );
-  };
-
-  const formatCurrency = (
-    amount: number,
-    currency: "USD" | "INR" = "INR",
-  ): string => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: currency === "USD" ? "USD" : "INR",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
-
-  const formatCompactCurrency = (
-    amount: number,
-    currency: "USD" | "INR" = "INR",
-  ): string => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: currency === "USD" ? "USD" : "INR",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-      notation: "compact",
-      compactDisplay: "short",
-    }).format(amount);
-  };
-
-  const formatNumber = (num: number): string =>
-    new Intl.NumberFormat("en-IN").format(num);
-
-  const exportToCSV = (): void => {
-    if (!analytics) return;
-    const allTrades = analytics.monthly_analytics.flatMap(
-      (month) => month.trades,
-    );
-    const csvData = allTrades.map((trade) => ({
-      Date: formatDateTime(trade.date),
-      Currency: trade.currency.toUpperCase(),
-      "Amount Received": trade.amount_received,
-      "Net Amount": trade.net_amount,
-      "Conversion Rate": trade.conversion_rate || "N/A",
-      "USD Converted to INR": trade.usd_converted_to_inr || "N/A",
-      "Combined INR Value": trade.combined_inr_value || "N/A",
-      "Traded With": trade.traded_with || "N/A",
-      Rate: trade.rate || "N/A",
-      Note: trade.note || "N/A",
-    }));
-    const headers = Object.keys(csvData[0]).join(",");
-    const rows = csvData.map((obj) => Object.values(obj).join(",")).join("\n");
-    const csv = `${headers}\n${rows}`;
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `crosstrade-analytics-${
-      new Date().toISOString().split("T")[0]
-    }.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    toast.success("Analytics exported successfully!");
-  };
-
-  const getPieChartData = (): PieChartDataPoint[] => {
-    if (!analytics) return [];
-    const totalUSD = analytics.summary.total_usd_converted_to_inr;
-    const totalINR = analytics.summary.total_inr_amount;
-    const total = analytics.summary.total_combined_inr;
-    return [
-      {
-        name: "USD Trades (Converted to INR)",
-        label: "USD Converted",
-        value: totalUSD,
-        percentage: total > 0 ? (totalUSD / total) * 100 : 0,
-        currency: "INR",
-        color: "#4ade80",
-      },
-      {
-        name: "INR Trades",
-        label: "Direct INR",
-        value: totalINR,
-        percentage: total > 0 ? (totalINR / total) * 100 : 0,
-        currency: "INR",
-        color: "#fbbf24",
-      },
-    ];
-  };
-
   const getAccountPieChartData = (): PieChartDataPoint[] => {
     if (!analytics) return [];
     const totals = new Map<string, number>();
@@ -522,38 +404,6 @@ export default function AnalyticsLogs() {
         currency: "INR",
         color: ACCOUNT_COLORS[index % ACCOUNT_COLORS.length],
       }));
-  };
-
-  const getAdditionalStats = () => {
-    if (!analytics) return null;
-    const { summary } = analytics;
-    const totalValue = summary.total_combined_inr;
-    const totalTrades = summary.total_trades;
-    const usdCount = summary.currency_breakdown.usd.count;
-    const inrCount = summary.currency_breakdown.inr.count;
-    const largestTrade = analytics.monthly_analytics
-      .flatMap((m) => m.trades)
-      .reduce(
-        (max, trade) => {
-          const value = trade.combined_inr_value || 0;
-          return value > (max?.value || 0) ? { value, date: trade.date } : max;
-        },
-        {} as { value: number; date: string } | null,
-      );
-    const monthlyAverage =
-      analytics.monthly_analytics.length > 0
-        ? totalValue / analytics.monthly_analytics.length
-        : 0;
-    return {
-      largestTrade,
-      monthlyAverage,
-      usdToInrRatio: usdCount > 0 ? (usdCount / totalTrades) * 100 : 0,
-      inrRatio: inrCount > 0 ? (inrCount / totalTrades) * 100 : 0,
-      avgTradesPerMonth:
-        analytics.monthly_analytics.length > 0
-          ? totalTrades / analytics.monthly_analytics.length
-          : 0,
-    };
   };
 
   if (loading) {
@@ -603,8 +453,8 @@ export default function AnalyticsLogs() {
     );
   }
 
-  const selectedMonthData = getSelectedMonthData();
-  const selectedYearData = getSelectedYearData();
+  const selectedMonthData = getSelectedMonthData(analytics, selectedMonth);
+  const selectedYearData = getSelectedYearData(analytics, selectedYear);
 
   const yearChartData = selectedYearData
     ? buildYearChartData(selectedYearData, analytics?.monthly_analytics ?? [])
@@ -629,11 +479,11 @@ export default function AnalyticsLogs() {
         null,
       )
     : null;
-  const currencyPieData = getPieChartData();
+  const currencyPieData = getPieChartData(analytics);
   const accountPieData = getAccountPieChartData();
   const pieChartData =
     distributionMode === "account" ? accountPieData : currencyPieData;
-  const additionalStats = getAdditionalStats();
+  const additionalStats = getAdditionalStats(analytics);
 
   return (
     <PageWrapper withSidebar sidebarRole="user">
@@ -670,7 +520,9 @@ export default function AnalyticsLogs() {
               Detailed
             </button>
             <button
-              onClick={exportToCSV}
+              onClick={() =>
+                exportAnalyticsCsv(analytics, "crosstrade-analytics")
+              }
               className={` p-2.5 ${STONE_Button} text-stone-300 rounded-lg text-sm transition-colors cursor-pointer flex items-center gap-2`}
               title="Export to CSV"
             >
@@ -694,7 +546,7 @@ export default function AnalyticsLogs() {
               <BarChart3 className="h-4 w-4 text-blue-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatNumber(analytics.summary.total_trades)}
+              {formatAnalyticsNumber(analytics.summary.total_trades)}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -703,7 +555,10 @@ export default function AnalyticsLogs() {
               <DollarSign className="h-4 w-4 text-green-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_usd_amount, "USD")}
+              {formatAnalyticsCurrency(
+                analytics.summary.total_usd_amount,
+                "USD",
+              )}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -712,7 +567,7 @@ export default function AnalyticsLogs() {
               <IndianRupee className="h-4 w-4 text-yellow-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_inr_amount)}
+              {formatAnalyticsCurrency(analytics.summary.total_inr_amount)}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -723,7 +578,7 @@ export default function AnalyticsLogs() {
               <TrendingUp className="h-4 w-4 text-purple-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_combined_inr)}
+              {formatAnalyticsCurrency(analytics.summary.total_combined_inr)}
             </p>
           </div>
         </div>
@@ -748,7 +603,7 @@ export default function AnalyticsLogs() {
               <div className="text-right">
                 <p className="text-xs text-stone-400">All time</p>
                 <p className="text-lg font-medium text-white">
-                  {formatCurrency(lifetimeChart.total)}
+                  {formatAnalyticsCurrency(lifetimeChart.total)}
                 </p>
               </div>
             </div>
@@ -757,7 +612,7 @@ export default function AnalyticsLogs() {
               data={lifetimeChart.series}
               height={220}
               minLabelWidth={48}
-              formatValue={(value) => formatCurrency(value)}
+              formatValue={(value) => formatAnalyticsCurrency(value)}
               formatAxis={(value) => formatCompactCurrency(value)}
               ariaLabel={`Lifetime earnings from ${lifetimeChart.firstLabel} to ${lifetimeChart.lastLabel}`}
               emptyText="No trades logged yet"
@@ -827,7 +682,7 @@ export default function AnalyticsLogs() {
                         ))}
                       </Pie>
                       <Tooltip
-                        content={<CustomTooltip />}
+                        content={<AnalyticsTooltip />}
                         isAnimationActive={false}
                         animationDuration={0}
                         offset={12}
@@ -863,7 +718,7 @@ export default function AnalyticsLogs() {
                         {entry.label}:
                       </span>
                       <span className="font-medium text-stone-200">
-                        {formatCurrency(entry.value)}
+                        {formatAnalyticsCurrency(entry.value)}
                       </span>
                     </div>
                   ))}
@@ -884,7 +739,9 @@ export default function AnalyticsLogs() {
                   Average Trade Value (INR)
                 </span>
                 <p className="text-2xl font-medium text-white mt-1">
-                  {formatCurrency(analytics.summary.average_trade_value_inr)}
+                  {formatAnalyticsCurrency(
+                    analytics.summary.average_trade_value_inr,
+                  )}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -895,7 +752,9 @@ export default function AnalyticsLogs() {
                   </span>
                   <p className="text-lg font-medium text-white">
                     {additionalStats?.largestTrade?.value
-                      ? formatCurrency(additionalStats.largestTrade.value)
+                      ? formatAnalyticsCurrency(
+                          additionalStats.largestTrade.value,
+                        )
                       : "N/A"}
                   </p>
                   {additionalStats?.largestTrade?.date && (
@@ -910,7 +769,9 @@ export default function AnalyticsLogs() {
                     Monthly Average
                   </span>
                   <p className="text-lg font-medium text-white">
-                    {formatCurrency(additionalStats?.monthlyAverage || 0)}
+                    {formatAnalyticsCurrency(
+                      additionalStats?.monthlyAverage || 0,
+                    )}
                   </p>
                   <p className="text-xs text-stone-500 mt-1">per month</p>
                 </div>
@@ -1028,7 +889,9 @@ export default function AnalyticsLogs() {
                     Average Trade Value (INR)
                   </span>
                   <span className="text-white font-medium text-lg">
-                    {formatCurrency(selectedYearData.average_trade_value_inr)}
+                    {formatAnalyticsCurrency(
+                      selectedYearData.average_trade_value_inr,
+                    )}
                   </span>
                 </div>
 
@@ -1037,7 +900,9 @@ export default function AnalyticsLogs() {
                     Combined INR (Total Value)
                   </span>
                   <span className="text-white font-medium text-lg">
-                    {formatCurrency(selectedYearData.total_combined_inr)}
+                    {formatAnalyticsCurrency(
+                      selectedYearData.total_combined_inr,
+                    )}
                   </span>
                 </div>
 
@@ -1047,7 +912,10 @@ export default function AnalyticsLogs() {
                       NET USD
                     </span>
                     <span className="text-white font-medium">
-                      {formatCurrency(selectedYearData.total_usd_amount, "USD")}
+                      {formatAnalyticsCurrency(
+                        selectedYearData.total_usd_amount,
+                        "USD",
+                      )}
                     </span>
                   </div>
                   <div className="bg-stone-900/50 rounded-lg p-3">
@@ -1055,7 +923,7 @@ export default function AnalyticsLogs() {
                       Converted USD
                     </span>
                     <span className="text-white font-medium">
-                      {formatCurrency(
+                      {formatAnalyticsCurrency(
                         selectedYearData.total_usd_converted_to_inr,
                       )}
                     </span>
@@ -1065,7 +933,9 @@ export default function AnalyticsLogs() {
                       Direct INR
                     </span>
                     <span className="text-white font-medium">
-                      {formatCurrency(selectedYearData.total_inr_amount)}
+                      {formatAnalyticsCurrency(
+                        selectedYearData.total_inr_amount,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1078,12 +948,15 @@ export default function AnalyticsLogs() {
                       Monthly Income · {selectedYearData.year}
                     </p>
                     <p className="text-lg font-medium text-white">
-                      {formatCurrency(selectedYearData.total_combined_inr)}
+                      {formatAnalyticsCurrency(
+                        selectedYearData.total_combined_inr,
+                      )}
                     </p>
                   </div>
                   {yearPeak && yearPeak.value > 0 && (
                     <p className="text-xs text-stone-500">
-                      Peak: {yearPeak.title} · {formatCurrency(yearPeak.value)}
+                      Peak: {yearPeak.title} ·{" "}
+                      {formatAnalyticsCurrency(yearPeak.value)}
                     </p>
                   )}
                 </div>
@@ -1091,7 +964,7 @@ export default function AnalyticsLogs() {
                 <SmoothAreaChart
                   data={yearChartData}
                   height={230}
-                  formatValue={(value) => formatCurrency(value)}
+                  formatValue={(value) => formatAnalyticsCurrency(value)}
                   formatAxis={(value) => formatCompactCurrency(value)}
                   ariaLabel={`Monthly income for ${selectedYearData.year}`}
                   emptyText="No trades logged this year"
@@ -1141,7 +1014,7 @@ export default function AnalyticsLogs() {
                         NET USD
                       </span>
                       <span className="text-white font-medium">
-                        {formatCurrency(
+                        {formatAnalyticsCurrency(
                           selectedMonthData.total_usd_amount,
                           "USD",
                         )}
@@ -1152,7 +1025,7 @@ export default function AnalyticsLogs() {
                         Converted USD
                       </span>
                       <span className="text-white font-medium">
-                        {formatCurrency(
+                        {formatAnalyticsCurrency(
                           selectedMonthData.total_usd_converted_to_inr,
                         )}
                       </span>
@@ -1162,7 +1035,9 @@ export default function AnalyticsLogs() {
                         INR
                       </span>
                       <span className="text-white font-medium">
-                        {formatCurrency(selectedMonthData.total_inr_amount)}
+                        {formatAnalyticsCurrency(
+                          selectedMonthData.total_inr_amount,
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1172,7 +1047,9 @@ export default function AnalyticsLogs() {
                       Combined INR (Total Value)
                     </span>
                     <span className="text-white font-medium text-lg">
-                      {formatCurrency(selectedMonthData.total_combined_inr)}
+                      {formatAnalyticsCurrency(
+                        selectedMonthData.total_combined_inr,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1185,13 +1062,15 @@ export default function AnalyticsLogs() {
                         {selectedMonthData.year}
                       </p>
                       <p className="text-lg font-medium text-white">
-                        {formatCurrency(selectedMonthData.total_combined_inr)}
+                        {formatAnalyticsCurrency(
+                          selectedMonthData.total_combined_inr,
+                        )}
                       </p>
                     </div>
                     {monthPeak && monthPeak.value > 0 && (
                       <p className="text-xs text-stone-500">
                         Peak: {monthPeak.title} ·{" "}
-                        {formatCurrency(monthPeak.value)}
+                        {formatAnalyticsCurrency(monthPeak.value)}
                       </p>
                     )}
                   </div>
@@ -1201,7 +1080,7 @@ export default function AnalyticsLogs() {
                       data={monthChart.series}
                       height={230}
                       futureFromIndex={monthChart.futureFromIndex ?? undefined}
-                      formatValue={(value) => formatCurrency(value)}
+                      formatValue={(value) => formatAnalyticsCurrency(value)}
                       formatAxis={(value) => formatCompactCurrency(value)}
                       ariaLabel={`Daily income for ${selectedMonthData.month} ${selectedMonthData.year}`}
                       emptyText="No trades logged this month"
@@ -1213,8 +1092,8 @@ export default function AnalyticsLogs() {
               {viewMode === "detailed" && (
                 <DetailedTradeList
                   trades={selectedMonthData.trades}
-                  formatCurrency={formatCurrency}
-                  formatNumber={formatNumber}
+                  formatCurrency={formatAnalyticsCurrency}
+                  formatNumber={formatAnalyticsNumber}
                 />
               )}
             </div>

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
+import { getCurrencyTextColor } from "../../../utils/Variables/currencyColor.util";
 import axios from "axios";
 
 interface BotBalance {
@@ -132,7 +133,7 @@ export default function BulkEditBalanceModal({
             bot_id: bot.botId,
             balance: bot.newBalance,
           })),
-        }
+        },
       );
 
       if (response.data.success) {
@@ -157,15 +158,6 @@ export default function BulkEditBalanceModal({
 
   const getEditedCount = () => {
     return Object.values(editedBalances).filter((b) => b.isEdited).length;
-  };
-
-  const getCurrencyColor = (currencyName: string) => {
-    const colorMap: Record<string, string> = {
-      Ticket: "text-orange-400",
-      Jade: "text-emerald-400",
-      Wist: "text-purple-400",
-    };
-    return colorMap[currencyName] || "text-stone-400";
   };
 
   if (!isOpen) return null;
@@ -203,7 +195,7 @@ export default function BulkEditBalanceModal({
               {bots.map((bot) => {
                 const edited = editedBalances[bot.id];
                 const isEdited = edited?.isEdited;
-                const currencyColor = getCurrencyColor(bot.currency_name);
+                const currencyColor = getCurrencyTextColor(bot.currency_name);
 
                 return (
                   <div

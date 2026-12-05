@@ -23,7 +23,8 @@ import PageWrapper from "../../(components)/PageWrapper";
 import Loader from "../../(components)/Loader";
 import CountdownTimer from "../../(components)/CountdownTimer";
 import { formatDate, formatDateTime } from "../../../utils/main.util";
-import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
+import { safeTs } from "../../../utils/Variables/dateInput.util";
+import { STONE_Button } from "../../../utils/CSS/Button.util";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -115,12 +116,6 @@ function removeLS(key: string): void {
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
-
-function safeTs(iso: string | null): number {
-  if (!iso) return -Infinity;
-  const t = new Date(iso).getTime();
-  return Number.isNaN(t) ? -Infinity : t;
-}
 
 /** Colour for the "last traded" text — green = safest, red = just traded. */
 function tradeAgeColor(iso: string | null): string {

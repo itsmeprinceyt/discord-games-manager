@@ -1,13 +1,20 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import PageWrapper from "../(components)/PageWrapper";
+import ChecklistItem from "../(components)/ChecklistItem";
 import Link from "next/link";
-import { Eye, EyeOff, Check, X, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Check, X } from "lucide-react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../utils/Variables/getAxiosError.util";
 import prepareUsername from "../../utils/Validator/PrepareUsername.util";
 import { isValidEmail } from "../../utils/Validator/NextAuth.util";
+import {
+  arePasswordChecksValid,
+  EMPTY_PASSWORD_CHECKS,
+  getPasswordChecks,
+  getPasswordError,
+} from "../../utils/Validator/Password.util";
 import { useRouter } from "next/navigation";
 import {
   BLUE_Button,
@@ -178,36 +185,12 @@ export default function RegisterPage() {
     const trimmed = value.trim();
     if (!trimmed) {
       setPasswordError("");
-      setPasswordChecks({
-        minLength: false,
-        hasUpperCase: false,
-        hasLowerCase: false,
-        hasNumber: false,
-        hasSpecialChar: false,
-      });
+      setPasswordChecks(EMPTY_PASSWORD_CHECKS);
       return;
     }
 
-    // Update password checks
-    setPasswordChecks({
-      minLength: trimmed.length >= 8,
-      hasUpperCase: /[A-Z]/.test(trimmed),
-      hasLowerCase: /[a-z]/.test(trimmed),
-      hasNumber: /[0-9]/.test(trimmed),
-      hasSpecialChar: /[!@#$%^&*(),.?":{}|<>]/.test(trimmed),
-    });
-
-    if (trimmed.length < 8) {
-      setPasswordError("Password must be at least 8 characters");
-      return;
-    }
-
-    const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
-    if (!passwordRegex.test(trimmed)) {
-      setPasswordError("Must contain at least one letter and one number");
-    } else {
-      setPasswordError("");
-    }
+    setPasswordChecks(getPasswordChecks(trimmed));
+    setPasswordError(getPasswordError(trimmed));
   };
 
   const validateConfirmPassword = (value: string) => {
@@ -245,7 +228,7 @@ export default function RegisterPage() {
   };
 
   const handleConfirmPasswordChange = (
-    e: React.ChangeEvent<HTMLInputElement>
+    e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const value = e.target.value;
     setConfirmPassword(value);
@@ -364,10 +347,6 @@ export default function RegisterPage() {
     }
   };
 
-  const isPasswordValid = () => {
-    return Object.values(passwordChecks).every(Boolean);
-  };
-
   const isFormValid = () => {
     const trimmedUsername = username.trim();
     const trimmedEmail = email.trim();
@@ -391,7 +370,7 @@ export default function RegisterPage() {
       return false;
     }
 
-    if (!isPasswordValid()) {
+    if (!arePasswordChecksValid(passwordChecks)) {
       return false;
     }
 
@@ -401,37 +380,6 @@ export default function RegisterPage() {
 
     return true;
   };
-
-  const ChecklistItem = ({
-    checked,
-    label,
-    error = false,
-  }: {
-    checked: boolean;
-    label: string;
-    error?: boolean;
-  }) => (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-            ? "text-yellow-400"
-            : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
 
   return (
     <PageWrapper>
@@ -459,8 +407,8 @@ export default function RegisterPage() {
                     usernameError || usernameValidation.available === false
                       ? "border-red-600"
                       : usernameValidation.available === true
-                      ? "border-green-600"
-                      : "border-stone-700"
+                        ? "border-green-600"
+                        : "border-stone-700"
                   } rounded text-white placeholder-stone-500 focus:outline-none focus:border-blue-600`}
                   placeholder="Username"
                 />
@@ -499,8 +447,8 @@ export default function RegisterPage() {
                     usernameValidation.available === true
                       ? "text-green-500"
                       : usernameValidation.available === false
-                      ? "text-red-500"
-                      : "text-stone-400"
+                        ? "text-red-500"
+                        : "text-stone-400"
                   }`}
                 >
                   {usernameValidation.message}
@@ -645,8 +593,8 @@ export default function RegisterPage() {
                   confirmPasswordError
                     ? "border-red-600"
                     : confirmPassword.length > 0 && confirmPassword === password
-                    ? "border-green-600"
-                    : "border-stone-700"
+                      ? "border-green-600"
+                      : "border-stone-700"
                 }`}
                 placeholder="Confirm Password"
               />

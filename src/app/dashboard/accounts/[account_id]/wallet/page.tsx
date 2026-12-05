@@ -15,6 +15,7 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../../../utils/Variables/getAxiosError.util";
+import { getCurrencyBadgeColor } from "../../../../../utils/Variables/currencyColor.util";
 import { BLUE_Text, STONE_Button } from "../../../../../utils/CSS/Button.util";
 import EditBalanceModal from "../../../../(components)/Balance/EditBalanceModal";
 import Loader from "../../../../(components)/Loader";
@@ -23,15 +24,6 @@ import {
   BotInfoResponse,
   BotWalletResponse,
 } from "../../../../../types/DTO/Account.Wallet.DTO";
-
-const getCurrencyColor = (currencyName: string) => {
-  const colorMap: Record<string, string> = {
-    Ticket: "bg-orange-600/20 text-orange-400",
-    Jade: "bg-emerald-600/20 text-emerald-400",
-    Wist: "bg-purple-600/20 text-purple-400",
-  };
-  return colorMap[currencyName] || "bg-stone-600/20 text-stone-400";
-};
 
 export default function AccountWalletPage() {
   const { account_id } = useParams();
@@ -235,7 +227,7 @@ export default function AccountWalletPage() {
         {/* Bot Balance Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           {walletData.map((bot) => {
-            const colorClass = getCurrencyColor(bot.currency_name);
+            const colorClass = getCurrencyBadgeColor(bot.currency_name);
             return (
               <div
                 key={bot.id}

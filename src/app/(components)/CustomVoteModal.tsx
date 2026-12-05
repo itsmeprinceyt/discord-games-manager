@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   X,
   CoinsIcon,
@@ -35,17 +35,11 @@ export default function CustomVoteModal({
   const [loadingAccounts, setLoadingAccounts] = useState<boolean>(false);
   const [voting, setVoting] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchAccounts();
-    }
-  }, [isOpen]);
-
-  const fetchAccounts = async () => {
+  const fetchAccounts = useCallback(async () => {
     try {
       setLoadingAccounts(true);
       const response = await axios.get(
-        `/api/dashboard/account/placeholder/currency-crosstrade/accounts`
+        `/api/dashboard/account/placeholder/currency-crosstrade/accounts`,
       );
       if (response.data.success) {
         const data: Account[] = response.data.data;
@@ -57,7 +51,13 @@ export default function CustomVoteModal({
     } finally {
       setLoadingAccounts(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchAccounts();
+    }
+  }, [isOpen, fetchAccounts]);
 
   const toggleAccount = (id: string) => {
     setSelectedIds((prev) => {
@@ -157,8 +157,8 @@ export default function CustomVoteModal({
                     allSelected
                       ? "text-purple-400"
                       : someSelected
-                      ? "text-purple-400/60"
-                      : "text-stone-600"
+                        ? "text-purple-400/60"
+                        : "text-stone-600"
                   }`}
                 >
                   {allSelected ? (

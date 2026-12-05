@@ -25,6 +25,12 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
+import {
+  formatTradeAmount,
+  getPaymentMethodText,
+  getTradeStatusColor,
+  getTradeStatusText,
+} from "../../../utils/Variables/crosstradeDisplay.util";
 import { formatDateTime } from "../../../utils/main.util";
 import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
 import Loader from "../../(components)/Loader";
@@ -134,7 +140,7 @@ export default function UserCrossTradeLogs() {
       setLoading(true);
       const queryString = buildQueryString();
       const response = await axios.get(
-        `/api/dashboard/crosstrade-logs?${queryString}`
+        `/api/dashboard/crosstrade-logs?${queryString}`,
       );
 
       if (response.data.success) {
@@ -142,7 +148,7 @@ export default function UserCrossTradeLogs() {
       }
     } catch (error: unknown) {
       toast.error(
-        getAxiosErrorMessage(error, "Failed to load cross trade data")
+        getAxiosErrorMessage(error, "Failed to load cross trade data"),
       );
     } finally {
       setLoading(false);
@@ -202,7 +208,7 @@ export default function UserCrossTradeLogs() {
             (a: { id: string; name: string }) => ({
               id: a.id,
               name: a.name,
-            })
+            }),
           );
           setAllAccounts(accounts);
           if (accounts.length > 0) setSelectedAccountId(accounts[0].id);
@@ -211,43 +217,6 @@ export default function UserCrossTradeLogs() {
     };
     fetchAccounts();
   }, []);
-
-  const formatCurrency = (amount: number, currency: "inr" | "usd") => {
-    if (currency === "inr") {
-      return new Intl.NumberFormat("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    } else {
-      return new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    }
-  };
-
-  const getStatusColor = (value: boolean) => {
-    if (value) return "bg-green-900/30 text-green-400 border-green-800";
-    return "bg-yellow-900/30 text-yellow-400 border-yellow-800";
-  };
-
-  const getStatusText = (value: boolean) => {
-    if (value) return "Completed";
-    return "Pending";
-  };
-
-  const getPaymentMethodText = (method: "upi" | "paypal" | "wise") => {
-    switch (method) {
-      case "upi":
-        return "UPI";
-      case "paypal":
-        return "PayPal";
-      case "wise":
-        return "Wise";
-      default:
-        return method;
-    }
-  };
 
   const toggleExpand = (tradeId: string) => {
     setExpandedTradeId(expandedTradeId === tradeId ? null : tradeId);
@@ -514,7 +483,7 @@ export default function UserCrossTradeLogs() {
                     Showing {(filters.page - 1) * filters.limit + 1} to{" "}
                     {Math.min(
                       filters.page * filters.limit,
-                      data?.total_count || 0
+                      data?.total_count || 0,
                     )}{" "}
                     of {data?.total_count} trades
                     {filters.search && (
@@ -568,7 +537,7 @@ export default function UserCrossTradeLogs() {
                                 {pageNum}
                               </button>
                             );
-                          }
+                          },
                         )}
                       </div>
 
@@ -697,9 +666,9 @@ export default function UserCrossTradeLogs() {
                                   )}
                                   <div className="min-w-0">
                                     <div className="text-white font-medium">
-                                      {formatCurrency(
+                                      {formatTradeAmount(
                                         trade.amount_received,
-                                        trade.currency
+                                        trade.currency,
                                       )}
                                     </div>
                                   </div>
@@ -722,9 +691,9 @@ export default function UserCrossTradeLogs() {
                                   <div className="min-w-0 text-white font-medium">
                                     {trade.net_amount &&
                                     trade.net_amount !== trade.amount_received
-                                      ? formatCurrency(
+                                      ? formatTradeAmount(
                                           trade.net_amount,
-                                          trade.currency
+                                          trade.currency,
                                         )
                                       : `--`}
                                   </div>
@@ -765,12 +734,12 @@ export default function UserCrossTradeLogs() {
                               {/* Traded */}
                               <td className="p-4 text-nowrap">
                                 <div
-                                  className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getStatusColor(
-                                    trade.traded
+                                  className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getTradeStatusColor(
+                                    trade.traded,
                                   )}`}
                                 >
                                   <span className="text-xs font-medium">
-                                    {getStatusText(trade.traded)}
+                                    {getTradeStatusText(trade.traded)}
                                   </span>
                                 </div>
                               </td>
@@ -778,12 +747,12 @@ export default function UserCrossTradeLogs() {
                               {/* Paid */}
                               <td className="p-4 text-nowrap">
                                 <div
-                                  className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getStatusColor(
-                                    trade.paid
+                                  className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getTradeStatusColor(
+                                    trade.paid,
                                   )}`}
                                 >
                                   <span className="text-xs font-medium">
-                                    {getStatusText(trade.paid)}
+                                    {getTradeStatusText(trade.paid)}
                                   </span>
                                 </div>
                               </td>
@@ -871,7 +840,7 @@ export default function UserCrossTradeLogs() {
                                               </div>
                                               <div className="text-white flex items-center gap-2">
                                                 {getPaymentMethodText(
-                                                  trade.crosstrade_via
+                                                  trade.crosstrade_via,
                                                 )}
                                               </div>
                                             </div>
@@ -895,7 +864,7 @@ export default function UserCrossTradeLogs() {
                                               </div>
                                               <div className="text-white">
                                                 {formatDateTime(
-                                                  trade.created_at
+                                                  trade.created_at,
                                                 )}
                                               </div>
                                             </div>
@@ -905,7 +874,7 @@ export default function UserCrossTradeLogs() {
                                               </div>
                                               <div className="text-white ">
                                                 {formatDateTime(
-                                                  trade.updated_at
+                                                  trade.updated_at,
                                                 )}
                                               </div>
                                             </div>
@@ -925,9 +894,9 @@ export default function UserCrossTradeLogs() {
                                                 Amount Received
                                               </div>
                                               <div className="text-white font-medium">
-                                                {formatCurrency(
+                                                {formatTradeAmount(
                                                   trade.amount_received,
-                                                  trade.currency
+                                                  trade.currency,
                                                 )}
                                               </div>
                                             </div>
@@ -937,9 +906,9 @@ export default function UserCrossTradeLogs() {
                                                   Net Amount
                                                 </div>
                                                 <div className="text-white font-medium">
-                                                  {formatCurrency(
+                                                  {formatTradeAmount(
                                                     trade.net_amount,
-                                                    trade.currency
+                                                    trade.currency,
                                                   )}
                                                 </div>
                                               </div>
@@ -967,10 +936,10 @@ export default function UserCrossTradeLogs() {
                                                   <IndianRupee className="h-3.5 w-3.5 text-green-400" />
                                                   {trade.net_amount ? (
                                                     <>
-                                                      {formatCurrency(
+                                                      {formatTradeAmount(
                                                         trade.net_amount *
                                                           trade.conversion_rate,
-                                                        "inr"
+                                                        "inr",
                                                       )}
                                                     </>
                                                   ) : (
@@ -1095,7 +1064,7 @@ export default function UserCrossTradeLogs() {
                                 {pageNum}
                               </button>
                             );
-                          }
+                          },
                         )}
                       </div>
 

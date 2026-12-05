@@ -25,6 +25,17 @@ import getAxiosErrorMessage from "../../../../../utils/Variables/getAxiosError.u
 import { formatDateTime } from "../../../../../utils/main.util";
 import Loader from "../../../../(components)/Loader";
 import PageWrapper from "../../../../(components)/PageWrapper";
+import AnalyticsTooltip from "../../../../(components)/Analytics/AnalyticsTooltip";
+import {
+  exportAnalyticsCsv,
+  formatAnalyticsCurrency,
+  formatAnalyticsNumber,
+  formatCompactCurrency,
+  getAdditionalStats,
+  getPieChartData,
+  getSelectedMonthData,
+  getSelectedYearData,
+} from "../../../../(components)/Analytics/analytics.util";
 import {
   BLUE_Button,
   BLUE_Text,
@@ -33,33 +44,7 @@ import {
 import {
   AnalyticsData,
   AnalyticsResponse,
-  MonthlyAnalytics,
-  PieChartDataPoint,
-  TooltipProps,
-  YearlyAnalytics,
 } from "../../../../../types/DTO/Account.Analytics.DTO";
-
-const CustomTooltip: React.FC<TooltipProps> = ({ active, payload }) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    return (
-      <div className="bg-stone-900 border border-stone-700 rounded-lg p-3 shadow-xl">
-        <p className="text-white text-sm font-medium mb-1">{data.name}</p>
-        <p className="text-stone-300 text-xs">
-          Amount: {data.currency === "USD" ? "$" : "₹"}
-          {data.value.toLocaleString("en-IN", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </p>
-        <p className="text-stone-400 text-xs mt-1">
-          {data.percentage.toFixed(1)}% of total
-        </p>
-      </div>
-    );
-  }
-  return null;
-};
 
 export default function AccountAnalyticsLogs() {
   const params = useParams();
@@ -77,7 +62,7 @@ export default function AccountAnalyticsLogs() {
       setLoading(true);
       setError(null);
       const response = await axios.get<AnalyticsResponse>(
-        `/api/dashboard/account/${accountId}/analytics-logs`
+        `/api/dashboard/account/${accountId}/analytics-logs`,
       );
       if (response.data.success) {
         setAnalytics(response.data.data);
@@ -91,7 +76,7 @@ export default function AccountAnalyticsLogs() {
     } catch (err: unknown) {
       const message = getAxiosErrorMessage(
         err,
-        "Error fetching analytics data"
+        "Error fetching analytics data",
       );
       toast.error(message);
       setError(message);
@@ -103,134 +88,6 @@ export default function AccountAnalyticsLogs() {
   useEffect(() => {
     if (accountId) fetchAnalytics();
   }, [accountId, fetchAnalytics]);
-
-  const getSelectedMonthData = (): MonthlyAnalytics | null => {
-    if (!analytics || !selectedMonth) return null;
-    return (
-      analytics.monthly_analytics.find((m) => m.month_code === selectedMonth) ||
-      null
-    );
-  };
-
-  const getSelectedYearData = (): YearlyAnalytics | null => {
-    if (!analytics || !selectedYear) return null;
-    return (
-      analytics.yearly_analytics.find((y) => y.year_code === selectedYear) ||
-      null
-    );
-  };
-
-  const formatCurrency = (
-    amount: number,
-    currency: "USD" | "INR" = "INR"
-  ): string => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: currency === "USD" ? "USD" : "INR",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
-
-  const formatCompactCurrency = (
-    amount: number,
-    currency: "USD" | "INR" = "INR"
-  ): string => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: currency === "USD" ? "USD" : "INR",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-      notation: "compact",
-      compactDisplay: "short",
-    }).format(amount);
-  };
-
-  const formatNumber = (num: number): string =>
-    new Intl.NumberFormat("en-IN").format(num);
-
-  const exportToCSV = (): void => {
-    if (!analytics) return;
-    const allTrades = analytics.monthly_analytics.flatMap(
-      (month) => month.trades
-    );
-    const csvData = allTrades.map((trade) => ({
-      Date: formatDateTime(trade.date),
-      Currency: trade.currency.toUpperCase(),
-      "Amount Received": trade.amount_received,
-      "Net Amount": trade.net_amount,
-      "Conversion Rate": trade.conversion_rate || "N/A",
-      "USD Converted to INR": trade.usd_converted_to_inr || "N/A",
-      "Combined INR Value": trade.combined_inr_value || "N/A",
-      "Traded With": trade.traded_with || "N/A",
-      Rate: trade.rate || "N/A",
-      Note: trade.note || "N/A",
-    }));
-    const headers = Object.keys(csvData[0]).join(",");
-    const rows = csvData.map((obj) => Object.values(obj).join(",")).join("\n");
-    const csv = `${headers}\n${rows}`;
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `account-${accountId}-analytics-${
-      new Date().toISOString().split("T")[0]
-    }.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    toast.success("Analytics exported successfully!");
-  };
-
-  const getPieChartData = (): PieChartDataPoint[] => {
-    if (!analytics) return [];
-    const totalUSD = analytics.summary.total_usd_converted_to_inr;
-    const totalINR = analytics.summary.total_inr_amount;
-    return [
-      {
-        name: "USD Trades (Converted to INR)",
-        value: totalUSD,
-        percentage: (totalUSD / analytics.summary.total_combined_inr) * 100,
-        currency: "INR",
-        color: "#4ade80",
-      },
-      {
-        name: "INR Trades",
-        value: totalINR,
-        percentage: (totalINR / analytics.summary.total_combined_inr) * 100,
-        currency: "INR",
-        color: "#fbbf24",
-      },
-    ];
-  };
-
-  const getAdditionalStats = () => {
-    if (!analytics) return null;
-    const { summary } = analytics;
-    const totalValue = summary.total_combined_inr;
-    const totalTrades = summary.total_trades;
-    const usdCount = summary.currency_breakdown.usd.count;
-    const inrCount = summary.currency_breakdown.inr.count;
-    const largestTrade = analytics.monthly_analytics
-      .flatMap((m) => m.trades)
-      .reduce((max, trade) => {
-        const value = trade.combined_inr_value || 0;
-        return value > (max?.value || 0) ? { value, date: trade.date } : max;
-      }, {} as { value: number; date: string } | null);
-    const monthlyAverage =
-      analytics.monthly_analytics.length > 0
-        ? totalValue / analytics.monthly_analytics.length
-        : 0;
-    return {
-      largestTrade,
-      monthlyAverage,
-      usdToInrRatio: usdCount > 0 ? (usdCount / totalTrades) * 100 : 0,
-      inrRatio: inrCount > 0 ? (inrCount / totalTrades) * 100 : 0,
-      avgTradesPerMonth:
-        analytics.monthly_analytics.length > 0
-          ? totalTrades / analytics.monthly_analytics.length
-          : 0,
-    };
-  };
 
   if (loading) {
     return (
@@ -310,10 +167,10 @@ export default function AccountAnalyticsLogs() {
     );
   }
 
-  const selectedMonthData = getSelectedMonthData();
-  const selectedYearData = getSelectedYearData();
-  const pieChartData = getPieChartData();
-  const additionalStats = getAdditionalStats();
+  const selectedMonthData = getSelectedMonthData(analytics, selectedMonth);
+  const selectedYearData = getSelectedYearData(analytics, selectedYear);
+  const pieChartData = getPieChartData(analytics);
+  const additionalStats = getAdditionalStats(analytics);
 
   return (
     <PageWrapper withSidebar sidebarRole="user">
@@ -362,7 +219,9 @@ export default function AccountAnalyticsLogs() {
               Detailed
             </button>
             <button
-              onClick={exportToCSV}
+              onClick={() =>
+                exportAnalyticsCsv(analytics, `account-${accountId}-analytics`)
+              }
               className={`p-2.5 ${STONE_Button} text-stone-300 rounded-lg text-sm transition-colors cursor-pointer flex items-center gap-2`}
               title="Export to CSV"
             >
@@ -386,7 +245,7 @@ export default function AccountAnalyticsLogs() {
               <BarChart3 className="h-4 w-4 text-blue-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatNumber(analytics.summary.total_trades)}
+              {formatAnalyticsNumber(analytics.summary.total_trades)}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -395,7 +254,10 @@ export default function AccountAnalyticsLogs() {
               <DollarSign className="h-4 w-4 text-green-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_usd_amount, "USD")}
+              {formatAnalyticsCurrency(
+                analytics.summary.total_usd_amount,
+                "USD",
+              )}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -404,7 +266,7 @@ export default function AccountAnalyticsLogs() {
               <IndianRupee className="h-4 w-4 text-yellow-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_inr_amount)}
+              {formatAnalyticsCurrency(analytics.summary.total_inr_amount)}
             </p>
           </div>
           <div className="bg-black/30 border border-stone-800 rounded-lg p-4">
@@ -415,7 +277,7 @@ export default function AccountAnalyticsLogs() {
               <TrendingUp className="h-4 w-4 text-purple-400" />
             </div>
             <p className="text-2xl font-medium text-white">
-              {formatCurrency(analytics.summary.total_combined_inr)}
+              {formatAnalyticsCurrency(analytics.summary.total_combined_inr)}
             </p>
           </div>
         </div>
@@ -450,7 +312,7 @@ export default function AccountAnalyticsLogs() {
                     ))}
                   </Pie>
                   <Tooltip
-                    content={<CustomTooltip />}
+                    content={<AnalyticsTooltip />}
                     wrapperStyle={{ outline: "none" }}
                   />
                 </PieChart>
@@ -474,13 +336,13 @@ export default function AccountAnalyticsLogs() {
               <div className="flex justify-between text-xs">
                 <span className="text-stone-400">USD Converted to INR:</span>
                 <span className="text-green-400 font-medium">
-                  {formatCurrency(pieChartData[0].value)}
+                  {formatAnalyticsCurrency(pieChartData[0].value)}
                 </span>
               </div>
               <div className="flex justify-between text-xs mt-2">
                 <span className="text-stone-400">Direct INR:</span>
                 <span className="text-amber-400 font-medium">
-                  {formatCurrency(pieChartData[1].value)}
+                  {formatAnalyticsCurrency(pieChartData[1].value)}
                 </span>
               </div>
             </div>
@@ -498,7 +360,9 @@ export default function AccountAnalyticsLogs() {
                   Average Trade Value (INR)
                 </span>
                 <p className="text-2xl font-medium text-white mt-1">
-                  {formatCurrency(analytics.summary.average_trade_value_inr)}
+                  {formatAnalyticsCurrency(
+                    analytics.summary.average_trade_value_inr,
+                  )}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -509,7 +373,9 @@ export default function AccountAnalyticsLogs() {
                   </span>
                   <p className="text-lg font-medium text-white">
                     {additionalStats?.largestTrade?.value
-                      ? formatCurrency(additionalStats.largestTrade.value)
+                      ? formatAnalyticsCurrency(
+                          additionalStats.largestTrade.value,
+                        )
                       : "N/A"}
                   </p>
                   {additionalStats?.largestTrade?.date && (
@@ -524,7 +390,9 @@ export default function AccountAnalyticsLogs() {
                     Monthly Average
                   </span>
                   <p className="text-lg font-medium text-white">
-                    {formatCurrency(additionalStats?.monthlyAverage || 0)}
+                    {formatAnalyticsCurrency(
+                      additionalStats?.monthlyAverage || 0,
+                    )}
                   </p>
                   <p className="text-xs text-stone-500 mt-1">per month</p>
                 </div>
@@ -565,7 +433,7 @@ export default function AccountAnalyticsLogs() {
                   <p className="text-xs text-green-400">
                     {formatCompactCurrency(
                       analytics.summary.currency_breakdown.usd.total,
-                      "USD"
+                      "USD",
                     )}
                   </p>
                 </div>
@@ -576,7 +444,7 @@ export default function AccountAnalyticsLogs() {
                   </p>
                   <p className="text-xs text-amber-400">
                     {formatCompactCurrency(
-                      analytics.summary.currency_breakdown.inr.total
+                      analytics.summary.currency_breakdown.inr.total,
                     )}
                   </p>
                 </div>
@@ -639,7 +507,10 @@ export default function AccountAnalyticsLogs() {
                     NET USD
                   </span>
                   <span className="text-white font-medium">
-                    {formatCurrency(selectedYearData.total_usd_amount, "USD")}
+                    {formatAnalyticsCurrency(
+                      selectedYearData.total_usd_amount,
+                      "USD",
+                    )}
                   </span>
                 </div>
                 <div className="bg-stone-900/50 rounded-lg p-3">
@@ -647,8 +518,8 @@ export default function AccountAnalyticsLogs() {
                     Converted USD
                   </span>
                   <span className="text-white font-medium">
-                    {formatCurrency(
-                      selectedYearData.total_usd_converted_to_inr
+                    {formatAnalyticsCurrency(
+                      selectedYearData.total_usd_converted_to_inr,
                     )}
                   </span>
                 </div>
@@ -657,7 +528,7 @@ export default function AccountAnalyticsLogs() {
                     Direct INR
                   </span>
                   <span className="text-white font-medium">
-                    {formatCurrency(selectedYearData.total_inr_amount)}
+                    {formatAnalyticsCurrency(selectedYearData.total_inr_amount)}
                   </span>
                 </div>
               </div>
@@ -667,7 +538,9 @@ export default function AccountAnalyticsLogs() {
                     Combined INR (Total Value)
                   </span>
                   <span className="text-white font-medium text-lg">
-                    {formatCurrency(selectedYearData.total_combined_inr)}
+                    {formatAnalyticsCurrency(
+                      selectedYearData.total_combined_inr,
+                    )}
                   </span>
                 </div>
                 <div className="bg-stone-900/50 rounded-lg p-3">
@@ -675,7 +548,9 @@ export default function AccountAnalyticsLogs() {
                     Average Trade Value (INR)
                   </span>
                   <span className="text-white font-medium text-lg">
-                    {formatCurrency(selectedYearData.average_trade_value_inr)}
+                    {formatAnalyticsCurrency(
+                      selectedYearData.average_trade_value_inr,
+                    )}
                   </span>
                 </div>
               </div>
@@ -721,7 +596,10 @@ export default function AccountAnalyticsLogs() {
                     NET USD
                   </span>
                   <span className="text-white font-medium">
-                    {formatCurrency(selectedMonthData.total_usd_amount, "USD")}
+                    {formatAnalyticsCurrency(
+                      selectedMonthData.total_usd_amount,
+                      "USD",
+                    )}
                   </span>
                 </div>
                 <div className="bg-stone-900/50 rounded-lg p-3">
@@ -729,15 +607,17 @@ export default function AccountAnalyticsLogs() {
                     Converted USD
                   </span>
                   <span className="text-white font-medium">
-                    {formatCurrency(
-                      selectedMonthData.total_usd_converted_to_inr
+                    {formatAnalyticsCurrency(
+                      selectedMonthData.total_usd_converted_to_inr,
                     )}
                   </span>
                 </div>
                 <div className="bg-stone-900/50 rounded-lg p-3">
                   <span className="text-stone-400 text-xs block mb-1">INR</span>
                   <span className="text-white font-medium">
-                    {formatCurrency(selectedMonthData.total_inr_amount)}
+                    {formatAnalyticsCurrency(
+                      selectedMonthData.total_inr_amount,
+                    )}
                   </span>
                 </div>
                 <div className="bg-stone-900/50 rounded-lg p-3 col-span-2 sm:col-span-4">
@@ -745,7 +625,9 @@ export default function AccountAnalyticsLogs() {
                     Combined INR (Total Value)
                   </span>
                   <span className="text-white font-medium text-lg">
-                    {formatCurrency(selectedMonthData.total_combined_inr)}
+                    {formatAnalyticsCurrency(
+                      selectedMonthData.total_combined_inr,
+                    )}
                   </span>
                 </div>
               </div>
@@ -773,9 +655,9 @@ export default function AccountAnalyticsLogs() {
                           </span>
                         </div>
                         <span className="text-sm font-medium text-white">
-                          {formatCurrency(
+                          {formatAnalyticsCurrency(
                             trade.net_amount,
-                            trade.currency === "usd" ? "USD" : "INR"
+                            trade.currency === "usd" ? "USD" : "INR",
                           )}
                         </span>
                       </div>
@@ -792,7 +674,9 @@ export default function AccountAnalyticsLogs() {
                           <div>
                             <span className="text-stone-500">USD → INR:</span>
                             <span className="ml-1 text-stone-300">
-                              {formatCurrency(trade.usd_converted_to_inr)}
+                              {formatAnalyticsCurrency(
+                                trade.usd_converted_to_inr,
+                              )}
                             </span>
                           </div>
                         )}

@@ -38,14 +38,13 @@ export default function BotSelectionPage() {
   >({});
   const [loading, setLoading] = useState<boolean>(true);
   const [updating, setUpdating] = useState<boolean>(false);
-  const [hasChanges, setHasChanges] = useState<boolean>(false);
 
   const fetchAvailableBots = useCallback(async () => {
     try {
       setLoading(true);
 
       const response = await axios.get(
-        `/api/dashboard/account/${account_id}/bot-manage`
+        `/api/dashboard/account/${account_id}/bot-manage`,
       );
 
       if (response.data.success) {
@@ -80,22 +79,16 @@ export default function BotSelectionPage() {
     fetchAvailableBots();
   }, [fetchAvailableBots]);
 
-  useEffect(() => {
-    const sortedSelected = [...selectedBots].sort();
-    const sortedInitial = [...initialSelectedBots].sort();
-    const selectionChanged =
-      JSON.stringify(sortedSelected) !== JSON.stringify(sortedInitial);
-    const blacklistChanged = Object.keys(blacklistedBots).some(
-      (botId) => blacklistedBots[botId] !== initialBlacklistedBots[botId]
-    );
-
-    setHasChanges(selectionChanged || blacklistChanged);
-  }, [
-    selectedBots,
-    initialSelectedBots,
-    blacklistedBots,
-    initialBlacklistedBots,
-  ]);
+  // Derived during render: comparing against the loaded snapshot needs no
+  // extra state or effect.
+  const sortedSelected = [...selectedBots].sort();
+  const sortedInitial = [...initialSelectedBots].sort();
+  const selectionChanged =
+    JSON.stringify(sortedSelected) !== JSON.stringify(sortedInitial);
+  const blacklistChanged = Object.keys(blacklistedBots).some(
+    (botId) => blacklistedBots[botId] !== initialBlacklistedBots[botId],
+  );
+  const hasChanges = selectionChanged || blacklistChanged;
 
   const toggleBotSelection = (botId: string) => {
     setSelectedBots((prev) => {
@@ -110,7 +103,7 @@ export default function BotSelectionPage() {
   const toggleBlacklist = (
     selectedBotId: string,
     currentStatus: boolean,
-    e: React.MouseEvent
+    e: React.MouseEvent,
   ) => {
     e.stopPropagation();
 
@@ -160,14 +153,13 @@ export default function BotSelectionPage() {
           botIds: selectedBots,
           botAccountId: account_id,
           ...(blacklistUpdates.length > 0 && { blacklistUpdates }),
-        }
+        },
       );
 
       if (response.data.success) {
         toast.success(response.data.message || "Changes saved successfully!");
         setInitialSelectedBots([...selectedBots]);
         setInitialBlacklistedBots({ ...blacklistedBots });
-        setHasChanges(false);
         await fetchAvailableBots();
       }
     } catch (error: unknown) {
@@ -180,7 +172,7 @@ export default function BotSelectionPage() {
   const selectedCount = selectedBots.length;
   const totalCount = bots.length;
   const blacklistedCount = Object.values(blacklistedBots).filter(
-    (v) => v
+    (v) => v,
   ).length;
 
   return (
@@ -250,10 +242,10 @@ export default function BotSelectionPage() {
                     {selectedCount === 0
                       ? "No bots selected. Account will have no bots."
                       : selectedCount === totalCount
-                      ? "All bots selected for this account"
-                      : `${selectedCount} bot${
-                          selectedCount !== 1 ? "s" : ""
-                        } will be active`}
+                        ? "All bots selected for this account"
+                        : `${selectedCount} bot${
+                            selectedCount !== 1 ? "s" : ""
+                          } will be active`}
                   </p>
                 </div>
               </div>
@@ -295,7 +287,7 @@ export default function BotSelectionPage() {
                 {bots.map((bot) => {
                   const isSelected = selectedBots.includes(bot.id);
                   const wasInitiallySelected = initialSelectedBots.includes(
-                    bot.id
+                    bot.id,
                   );
                   const isBlacklisted = bot.selectedBotId
                     ? blacklistedBots[bot.selectedBotId]
@@ -341,11 +333,11 @@ export default function BotSelectionPage() {
                                     ? "bg-red-600/30"
                                     : "bg-green-600/30"
                                   : isBlacklisted
-                                  ? "bg-red-600/30"
-                                  : "bg-blue-600/30"
+                                    ? "bg-red-600/30"
+                                    : "bg-blue-600/30"
                                 : wasInitiallySelected
-                                ? "bg-red-600/30"
-                                : "bg-stone-800/50"
+                                  ? "bg-red-600/30"
+                                  : "bg-stone-800/50"
                             }`}
                           >
                             <Bot
@@ -356,11 +348,11 @@ export default function BotSelectionPage() {
                                       ? "text-red-400"
                                       : "text-green-400"
                                     : isBlacklisted
-                                    ? "text-red-400"
-                                    : "text-blue-400"
+                                      ? "text-red-400"
+                                      : "text-blue-400"
                                   : wasInitiallySelected
-                                  ? "text-red-400"
-                                  : "text-stone-500"
+                                    ? "text-red-400"
+                                    : "text-stone-500"
                               }`}
                             />
                           </div>
@@ -384,11 +376,11 @@ export default function BotSelectionPage() {
                                   ? "bg-red-600"
                                   : "bg-green-600"
                                 : isBlacklisted
-                                ? "bg-red-600"
-                                : "bg-blue-600"
+                                  ? "bg-red-600"
+                                  : "bg-blue-600"
                               : wasInitiallySelected
-                              ? "bg-red-600"
-                              : "bg-stone-800"
+                                ? "bg-red-600"
+                                : "bg-stone-800"
                           }`}
                         >
                           {isSelected ? (
@@ -417,11 +409,11 @@ export default function BotSelectionPage() {
                                     ? "text-red-400"
                                     : "text-green-400"
                                   : isBlacklisted
-                                  ? "text-red-400"
-                                  : "text-blue-400"
+                                    ? "text-red-400"
+                                    : "text-blue-400"
                                 : wasInitiallySelected
-                                ? "text-red-400"
-                                : "text-stone-500"
+                                  ? "text-red-400"
+                                  : "text-stone-500"
                             }`}
                           >
                             {isSelected
@@ -430,11 +422,11 @@ export default function BotSelectionPage() {
                                   ? "Blacklisted"
                                   : "Linked"
                                 : isBlacklisted
-                                ? "Will be blacklisted"
-                                : "Will be linked"
+                                  ? "Will be blacklisted"
+                                  : "Will be linked"
                               : wasInitiallySelected
-                              ? "Will be unlinked"
-                              : "Not Linked"}
+                                ? "Will be unlinked"
+                                : "Not Linked"}
                           </span>
                         </div>
 
@@ -454,7 +446,7 @@ export default function BotSelectionPage() {
                                   toggleBlacklist(
                                     bot.selectedBotId!,
                                     isBlacklisted,
-                                    e
+                                    e,
                                   )
                                 }
                                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer ${

@@ -13,6 +13,8 @@ import { getRedis } from "../../../../../../lib/Redis/redis";
 import { SINGLE_USER_CROSSTRADES_TTL } from "../../../../../../utils/Redis/redisTTL";
 import getCurrencyCrosstradeLogsRedisKey from "../../../../../../utils/Redis/getCurrencyCrosstradeLogsRedisKey";
 import { isUserBanned } from "../../../../../../utils/Variables/getUserBanned";
+import { isValidISODate } from "../../../../../../utils/Variables/dateInput.util";
+import { isValidHttpUrl } from "../../../../../../utils/Validator/Url.util";
 
 export interface CurrencyCrossTrade {
   id: string;
@@ -56,20 +58,6 @@ export interface CurrencyCrossTradeRequest {
   note?: string | null;
 }
 
-function isValidUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function isValidISODate(dateStr: string): boolean {
-  if (!dateStr || typeof dateStr !== "string") return false;
-  const date = new Date(dateStr);
-  return !isNaN(date.getTime());
-}
 
 export async function GET(
   request: Request,
@@ -334,7 +322,7 @@ export async function POST(request: NextRequest) {
       trade_link !== null &&
       trade_link.trim() !== ""
     ) {
-      if (!isValidUrl(trade_link.trim())) {
+      if (!isValidHttpUrl(trade_link.trim())) {
         return NextResponse.json(
           {
             success: false,
@@ -359,7 +347,7 @@ export async function POST(request: NextRequest) {
       trade_link_second !== null &&
       trade_link_second.trim() !== ""
     ) {
-      if (!isValidUrl(trade_link_second.trim())) {
+      if (!isValidHttpUrl(trade_link_second.trim())) {
         return NextResponse.json(
           {
             success: false,

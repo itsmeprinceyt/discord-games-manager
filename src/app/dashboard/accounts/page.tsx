@@ -5,8 +5,6 @@ import {
   Gamepad2,
   ArrowRight,
   X,
-  AlertCircle,
-  Check,
   Trash,
   NotebookPen,
   AlertTriangle,
@@ -21,6 +19,7 @@ import {
 } from "lucide-react";
 import axios from "axios";
 import PageWrapper from "../../(components)/PageWrapper";
+import ChecklistItem from "../../(components)/ChecklistItem";
 import Link from "next/link";
 import {
   BLUE_Button,
@@ -37,17 +36,21 @@ import {
   formatDateTime,
 } from "../../../utils/main.util";
 import { BotAccountResponse } from "../../api/dashboard/account/route";
+import {
+  getAccountNameChecks,
+  getAccountNameError,
+  getAccountUidChecks,
+  getAccountUidError,
+} from "../../../utils/Validator/Account.util";
 import CountdownTimer from "../../(components)/CountdownTimer";
 import TodoModal from "../../(components)/DynamicComponent/TodoModal";
 import Loader from "../../(components)/Loader";
 import MarkdownRenderer from "../../(components)/MarkdownRenderer";
 
-// TODO: add in a file
 interface AddAccountFormData {
   name: string;
   account_uid: string;
 }
-
 function Tooltip({
   label,
   children,
@@ -168,42 +171,16 @@ export default function ManageAccounts() {
   );
 
   const validateName = (value: string) => {
-    const trimmed = value.trim();
-
-    setFormChecks((prev) => ({
-      ...prev,
-      nameRequired: trimmed.length > 0,
-      nameMaxLength: trimmed.length <= 30,
-    }));
-
-    if (!trimmed) {
-      setFormErrors((prev) => ({ ...prev, name: "Account name is required" }));
-    } else if (trimmed.length > 30) {
-      setFormErrors((prev) => ({
-        ...prev,
-        name: "Account name must be 30 characters or less",
-      }));
-    } else {
-      setFormErrors((prev) => ({ ...prev, name: "" }));
-    }
+    setFormChecks((prev) => ({ ...prev, ...getAccountNameChecks(value) }));
+    setFormErrors((prev) => ({ ...prev, name: getAccountNameError(value) }));
   };
 
   const validateUid = (value: string) => {
-    const trimmed = value.trim();
-
-    setFormChecks((prev) => ({
+    setFormChecks((prev) => ({ ...prev, ...getAccountUidChecks(value) }));
+    setFormErrors((prev) => ({
       ...prev,
-      uidValidFormat: trimmed.length === 0 || trimmed.length <= 36,
+      account_uid: getAccountUidError(value),
     }));
-
-    if (trimmed && trimmed.length > 36) {
-      setFormErrors((prev) => ({
-        ...prev,
-        account_uid: "Account UID must not be above 36 characters",
-      }));
-    } else {
-      setFormErrors((prev) => ({ ...prev, account_uid: "" }));
-    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -332,37 +309,6 @@ export default function ManageAccounts() {
   const toggleTodos = () => {
     setShowTodos(!showTodos);
   };
-
-  const ChecklistItem = ({
-    checked,
-    label,
-    error = false,
-  }: {
-    checked: boolean;
-    label: string;
-    error?: boolean;
-  }) => (
-    <div className="flex items-center gap-2 text-xs">
-      {checked ? (
-        <Check className="h-3 w-3 text-green-500" />
-      ) : error ? (
-        <AlertCircle className="h-3 w-3 text-yellow-500" />
-      ) : (
-        <X className="h-3 w-3 text-stone-500" />
-      )}
-      <span
-        className={
-          checked
-            ? "text-green-400"
-            : error
-              ? "text-yellow-400"
-              : "text-stone-400"
-        }
-      >
-        {label}
-      </span>
-    </div>
-  );
 
   const isFormValid = () => {
     const trimmedName = formData.name.trim();

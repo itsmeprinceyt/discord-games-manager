@@ -78,6 +78,7 @@ export interface AnalyticsResponse {
 
 export interface PieChartDataPoint {
   name: string;
+  label?: string;
   value: number;
   percentage: number;
   currency: string;

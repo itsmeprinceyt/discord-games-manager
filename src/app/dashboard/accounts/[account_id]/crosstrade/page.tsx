@@ -24,6 +24,12 @@ import {
 import axios from "axios";
 import toast from "react-hot-toast";
 import getAxiosErrorMessage from "../../../../../utils/Variables/getAxiosError.util";
+import {
+  formatTradeAmount,
+  getPaymentMethodText,
+  getTradeStatusColor,
+  getTradeStatusText,
+} from "../../../../../utils/Variables/crosstradeDisplay.util";
 import { formatDateTime } from "../../../../../utils/main.util";
 import {
   BLUE_Button,
@@ -58,7 +64,7 @@ export default function CrossTradeManager() {
       setLoading(true);
 
       const response = await axios.get(
-        `/api/dashboard/account/${account_id}/crosstrade`
+        `/api/dashboard/account/${account_id}/crosstrade`,
       );
 
       if (response.data.success) {
@@ -66,7 +72,7 @@ export default function CrossTradeManager() {
       }
     } catch (error: unknown) {
       toast.error(
-        getAxiosErrorMessage(error, "Failed to load cross trade data")
+        getAxiosErrorMessage(error, "Failed to load cross trade data"),
       );
     } finally {
       setLoading(false);
@@ -105,7 +111,7 @@ export default function CrossTradeManager() {
       const loadingToast = toast.loading("Deleting cross trade...");
 
       const response = await axios.delete(
-        `/api/dashboard/account/${account_id}/crosstrade/${crosstrade_id}/`
+        `/api/dashboard/account/${account_id}/crosstrade/${crosstrade_id}/`,
       );
 
       toast.dismiss(loadingToast);
@@ -119,46 +125,9 @@ export default function CrossTradeManager() {
     } catch (error: unknown) {
       toast.dismiss();
       toast.error(
-        getAxiosErrorMessage(error, "Failed to delete currency crosstrade")
+        getAxiosErrorMessage(error, "Failed to delete currency crosstrade"),
       );
       setDeleteConfirmId(null);
-    }
-  };
-
-  const formatCurrency = (amount: number, currency: "inr" | "usd") => {
-    if (currency === "inr") {
-      return new Intl.NumberFormat("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    } else {
-      return new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    }
-  };
-
-  const getStatusColor = (value: boolean) => {
-    if (value) return "bg-green-900/30 text-green-400 border-green-800";
-    return "bg-yellow-900/30 text-yellow-400 border-yellow-800";
-  };
-
-  const getStatusText = (value: boolean) => {
-    if (value) return "Completed";
-    return "Pending";
-  };
-
-  const getPaymentMethodText = (method: "upi" | "paypal" | "wise") => {
-    switch (method) {
-      case "upi":
-        return "UPI";
-      case "paypal":
-        return "PayPal";
-      case "wise":
-        return "Wise";
-      default:
-        return method;
     }
   };
 
@@ -342,9 +311,9 @@ export default function CrossTradeManager() {
                                 )}
                                 <div className="min-w-0">
                                   <div className="text-white font-medium">
-                                    {formatCurrency(
+                                    {formatTradeAmount(
                                       trade.amount_received,
-                                      trade.currency
+                                      trade.currency,
                                     )}
                                   </div>
                                 </div>
@@ -367,9 +336,9 @@ export default function CrossTradeManager() {
                                 <div className="min-w-0 text-white font-medium">
                                   {trade.net_amount &&
                                   trade.net_amount !== trade.amount_received
-                                    ? formatCurrency(
+                                    ? formatTradeAmount(
                                         trade.net_amount,
-                                        trade.currency
+                                        trade.currency,
                                       )
                                     : `--`}
                                 </div>
@@ -410,12 +379,12 @@ export default function CrossTradeManager() {
                             {/* Traded */}
                             <td className="p-4 text-nowrap">
                               <div
-                                className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getStatusColor(
-                                  trade.traded
+                                className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getTradeStatusColor(
+                                  trade.traded,
                                 )}`}
                               >
                                 <span className="text-xs font-medium">
-                                  {getStatusText(trade.traded)}
+                                  {getTradeStatusText(trade.traded)}
                                 </span>
                               </div>
                             </td>
@@ -423,12 +392,12 @@ export default function CrossTradeManager() {
                             {/* Paid */}
                             <td className="p-4 text-nowrap">
                               <div
-                                className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getStatusColor(
-                                  trade.paid
+                                className={`text-center items-center gap-2 px-3 py-1 rounded-full border ${getTradeStatusColor(
+                                  trade.paid,
                                 )}`}
                               >
                                 <span className="text-xs font-medium">
-                                  {getStatusText(trade.paid)}
+                                  {getTradeStatusText(trade.paid)}
                                 </span>
                               </div>
                             </td>
@@ -492,7 +461,7 @@ export default function CrossTradeManager() {
                                             </div>
                                             <div className="text-white flex items-center gap-2">
                                               {getPaymentMethodText(
-                                                trade.crosstrade_via
+                                                trade.crosstrade_via,
                                               )}
                                             </div>
                                           </div>
@@ -542,9 +511,9 @@ export default function CrossTradeManager() {
                                               Amount Received
                                             </div>
                                             <div className="text-white font-medium">
-                                              {formatCurrency(
+                                              {formatTradeAmount(
                                                 trade.amount_received,
-                                                trade.currency
+                                                trade.currency,
                                               )}
                                             </div>
                                           </div>
@@ -554,9 +523,9 @@ export default function CrossTradeManager() {
                                                 Net Amount
                                               </div>
                                               <div className="text-white font-medium">
-                                                {formatCurrency(
+                                                {formatTradeAmount(
                                                   trade.net_amount,
-                                                  trade.currency
+                                                  trade.currency,
                                                 )}
                                               </div>
                                             </div>
@@ -584,10 +553,10 @@ export default function CrossTradeManager() {
                                                 <IndianRupee className="h-3.5 w-3.5 text-green-400" />
                                                 {trade.net_amount ? (
                                                   <>
-                                                    {formatCurrency(
+                                                    {formatTradeAmount(
                                                       trade.net_amount *
                                                         trade.conversion_rate,
-                                                      "inr"
+                                                      "inr",
                                                     )}
                                                   </>
                                                 ) : (

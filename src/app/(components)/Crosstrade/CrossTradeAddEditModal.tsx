@@ -7,7 +7,6 @@ import {
   IndianRupee,
   Check,
   Loader2,
-  AlertCircle,
   Wallet,
   AlertTriangle,
 } from "lucide-react";
@@ -17,6 +16,12 @@ import getAxiosErrorMessage from "../../../utils/Variables/getAxiosError.util";
 import { CrossTradeRequestAPI } from "../../api/dashboard/account/[account_id]/crosstrade/route";
 import { BLUE_Button, STONE_Button } from "../../../utils/CSS/Button.util";
 import { SingleBotWalletResponse } from "../../api/dashboard/account/[account_id]/wallet/single-balance/route";
+import {
+  getLocalDateTimeString,
+  isValidISODate,
+} from "../../../utils/Variables/dateInput.util";
+import ChecklistItem from "../ChecklistItem";
+import { isValidUrl } from "../../../utils/Validator/Url.util";
 
 interface BotAssociated {
   id: string;
@@ -72,69 +77,6 @@ interface CrossTradeFormData {
   bypass_wallet_balance?: number | null;
 }
 
-const getLocalDateTimeString = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  const hours = String(now.getHours()).padStart(2, "0");
-  const minutes = String(now.getMinutes()).padStart(2, "0");
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-const isValidDateTimeString = (dateTimeString: string): boolean => {
-  if (!dateTimeString) return false;
-
-  try {
-    const date = new Date(dateTimeString);
-    return !isNaN(date.getTime());
-  } catch {
-    return false;
-  }
-};
-
-const formatDateTimeForInput = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-const ChecklistItem = ({
-  checked,
-  label,
-  error = false,
-}: {
-  checked: boolean;
-  label: string;
-  error?: boolean;
-}) => (
-  <div className="flex items-center gap-2 text-xs">
-    {checked ? (
-      <Check className="h-3 w-3 text-green-500" />
-    ) : error ? (
-      <AlertCircle className="h-3 w-3 text-yellow-500" />
-    ) : (
-      <X className="h-3 w-3 text-stone-500" />
-    )}
-    <span
-      className={
-        checked
-          ? "text-green-400"
-          : error
-          ? "text-yellow-400"
-          : "text-stone-400"
-      }
-    >
-      {label}
-    </span>
-  </div>
-);
-
 export default function CrossTradeAddEditModal({
   accountId,
   onClose,
@@ -151,7 +93,7 @@ export default function CrossTradeAddEditModal({
   const [showWalletDeduction, setShowWalletDeduction] =
     useState<boolean>(false);
   const [walletInfo, setWalletInfo] = useState<SingleBotWalletResponse | null>(
-    null
+    null,
   );
   const [loadingWalletInfo, setLoadingWalletInfo] = useState<boolean>(false);
   const [deductAmount, setDeductAmount] = useState<string>("");
@@ -202,19 +144,19 @@ export default function CrossTradeAddEditModal({
   const [buyerIdSuggestionDismissed, setBuyerIdSuggestionDismissed] =
     useState<boolean>(false);
   const [dismissedBuyerNameIds, setDismissedBuyerNameIds] = useState<string[]>(
-    []
+    [],
   );
 
   const getInitialFormData = (): CrossTradeFormData => {
     if (isEditing && tradeToEdit) {
       const editDate = new Date(tradeToEdit.crosstrade_date);
-      const localDate = isValidDateTimeString(tradeToEdit.crosstrade_date)
-        ? formatDateTimeForInput(editDate)
+      const localDate = isValidISODate(tradeToEdit.crosstrade_date)
+        ? getLocalDateTimeString(editDate)
         : getLocalDateTimeString();
       let selectedBotId = "";
       if (tradeToEdit.bot_name && bot_associated.length > 0) {
         const foundBot = bot_associated.find(
-          (bot) => bot.name === tradeToEdit.bot_name
+          (bot) => bot.name === tradeToEdit.bot_name,
         );
         selectedBotId = foundBot ? foundBot.id : "";
       }
@@ -265,21 +207,11 @@ export default function CrossTradeAddEditModal({
     };
   };
 
-  const [formData, setFormData] = useState<CrossTradeFormData>(
-    getInitialFormData()
-  );
+  const [formData, setFormData] =
+    useState<CrossTradeFormData>(getInitialFormData());
 
   const validateTradeLink = (value: string) => {
     const trimmed = value.trim();
-    const isValidUrl = (url: string) => {
-      try {
-        new URL(url);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
     setTradeLinkChecks({
       required: trimmed.length > 0,
       validFormat: trimmed.length > 0 && isValidUrl(trimmed),
@@ -311,7 +243,7 @@ export default function CrossTradeAddEditModal({
         try {
           const response = await axios.get(
             `/api/dashboard/account/${accountId}/crosstrade/buyer-suggestion`,
-            { params: { traded_with: tradedWith } }
+            { params: { traded_with: tradedWith } },
           );
           if (response.data.success && response.data.data.length > 0) {
             setBuyerIdSuggestion(response.data.data[0]);
@@ -341,10 +273,10 @@ export default function CrossTradeAddEditModal({
         try {
           const response = await axios.get(
             `/api/dashboard/account/${accountId}/crosstrade/buyer-suggestion`,
-            { params: { trade_with_name: tradeWithName } }
+            { params: { trade_with_name: tradeWithName } },
           );
           setBuyerNameSuggestions(
-            response.data.success ? response.data.data : []
+            response.data.success ? response.data.data : [],
           );
         } catch {
           setBuyerNameSuggestions([]);
@@ -381,7 +313,7 @@ export default function CrossTradeAddEditModal({
       setLoadingBots(true);
       try {
         const response = await axios.get(
-          `/api/dashboard/account/${accountId}/crosstrade/bots`
+          `/api/dashboard/account/${accountId}/crosstrade/bots`,
         );
         if (response.data.success) {
           const bots = response.data.data;
@@ -425,7 +357,7 @@ export default function CrossTradeAddEditModal({
       try {
         const response = await axios.post(
           `/api/dashboard/account/${accountId}/wallet/single-balance`,
-          { botAccount: formData.selected_bot_id }
+          { botAccount: formData.selected_bot_id },
         );
 
         if (response.data.success) {
@@ -457,7 +389,7 @@ export default function CrossTradeAddEditModal({
       const fetchLastConversionRate = async () => {
         try {
           const response = await axios.get(
-            `/api/dashboard/account/${accountId}/crosstrade/last-conversion-rate`
+            `/api/dashboard/account/${accountId}/crosstrade/last-conversion-rate`,
           );
           if (response.data.success) {
             const rate = response.data.data.conversion_rate;
@@ -526,7 +458,7 @@ export default function CrossTradeAddEditModal({
     const daysInMonth = new Date(year, month, 0).getDate();
     if (day < 1 || day > daysInMonth) {
       setDateError(
-        `Day must be between 01 and ${daysInMonth} for month ${month}`
+        `Day must be between 01 and ${daysInMonth} for month ${month}`,
       );
       return false;
     }
@@ -642,7 +574,7 @@ export default function CrossTradeAddEditModal({
         });
       }
     },
-    [formData.currency]
+    [formData.currency],
   );
 
   useEffect(() => {
@@ -735,7 +667,7 @@ export default function CrossTradeAddEditModal({
   const handleInputChange = (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >
+    >,
   ) => {
     const { name, value, type } = e.target;
 
@@ -800,7 +732,7 @@ export default function CrossTradeAddEditModal({
       }));
       setDateError("");
     } else {
-      const formatted = formatDateTimeForInput(date);
+      const formatted = getLocalDateTimeString(date);
       setFormData((prev) => ({
         ...prev,
         crosstrade_date: formatted,
@@ -827,7 +759,7 @@ export default function CrossTradeAddEditModal({
   const filteredBuyerNameSuggestions = buyerNameSuggestions.filter(
     (s) =>
       s.traded_with !== formData.traded_with.trim() &&
-      !dismissedBuyerNameIds.includes(s.traded_with)
+      !dismissedBuyerNameIds.includes(s.traded_with),
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -852,7 +784,7 @@ export default function CrossTradeAddEditModal({
 
       if (!isBypassingWallet && amount > 0 && amount > walletInfo.balance) {
         toast.error(
-          `Insufficient balance. Available: ${walletInfo.balance} ${walletInfo.currency_name}. Use bypass to override or set amount to 0.`
+          `Insufficient balance. Available: ${walletInfo.balance} ${walletInfo.currency_name}. Use bypass to override or set amount to 0.`,
         );
         return;
       }
@@ -930,12 +862,12 @@ export default function CrossTradeAddEditModal({
       if (isEditing && tradeToEdit) {
         response = await axios.put(
           `/api/dashboard/account/${accountId}/crosstrade/${tradeToEdit.id}`,
-          requestData
+          requestData,
         );
       } else {
         response = await axios.post(
           `/api/dashboard/account/${accountId}/crosstrade`,
-          requestData
+          requestData,
         );
       }
 
@@ -943,7 +875,7 @@ export default function CrossTradeAddEditModal({
         toast.success(
           isEditing
             ? "Cross trade updated successfully!"
-            : "Cross trade created successfully!"
+            : "Cross trade created successfully!",
         );
         onSuccess?.();
         onClose();
@@ -954,8 +886,8 @@ export default function CrossTradeAddEditModal({
           error,
           isEditing
             ? "Error updating cross trade"
-            : "Error creating cross trade"
-        )
+            : "Error creating cross trade",
+        ),
       );
     } finally {
       setLoading(false);

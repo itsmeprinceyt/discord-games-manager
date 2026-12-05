@@ -20,9 +20,10 @@ function sanitizeString(value: unknown, maxLen = 255): string {
  * @param email - Email string to validate
  * @returns True if the email is valid, otherwise false
  */
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function isValidEmail(email: string): boolean {
-  const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return re.test(email);
+  return EMAIL_REGEX.test(email);
 }
 
 /**
@@ -36,4 +37,4 @@ function isEmail(identifier: string): boolean {
   return isValidEmail(identifier);
 }
 
-export { sanitizeString, isEmail, isValidEmail };
+export { sanitizeString, isEmail, isValidEmail, EMAIL_REGEX };

@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Users,
   CheckCircle,
@@ -12,6 +12,12 @@ import type {
   AdminDashboardResponse,
   AuditLog,
 } from "../../types/DTO/Audit.DTO";
+import {
+  formatActionType,
+  getAuditActionStatus,
+  getAuditStatusBg,
+  getAuditStatusColor,
+} from "../../utils/Variables/auditDisplay.util";
 import PageWrapper from "../(components)/PageWrapper";
 import getAxiosErrorMessage from "../../utils/Variables/getAxiosError.util";
 import toast from "react-hot-toast";
@@ -26,11 +32,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -53,7 +55,11 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const formatTotalUsers = (count: number) => {
     return count.toLocaleString();
@@ -73,56 +79,6 @@ export default function AdminDashboard() {
       default:
         return <CheckCircle className="h-4 w-4" />;
     }
-  };
-
-  const getActionStatus = (actionType: AuditLog["action_type"]) => {
-    switch (actionType) {
-      case "user_ban":
-      case "game_account_delete":
-        return "error";
-      case "user_signup":
-      case "user_unban":
-      case "game_account_create":
-        return "success";
-      case "user_update":
-      case "game_account_update":
-        return "warning";
-      default:
-        return "success";
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "success":
-        return "text-green-400";
-      case "warning":
-        return "text-amber-400";
-      case "error":
-        return "text-red-400";
-      default:
-        return "text-gray-400";
-    }
-  };
-
-  const getStatusBg = (status: string) => {
-    switch (status) {
-      case "success":
-        return "bg-green-900/20";
-      case "warning":
-        return "bg-amber-900/20";
-      case "error":
-        return "bg-red-900/20";
-      default:
-        return "bg-gray-900/20";
-    }
-  };
-
-  const formatActionType = (actionType: AuditLog["action_type"]) => {
-    return actionType
-      .split("_")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
   };
 
   return (
@@ -191,7 +147,7 @@ export default function AdminDashboard() {
               ) : (
                 <div className="space-y-3">
                   {auditLogs.map((log) => {
-                    const status = getActionStatus(log.action_type);
+                    const status = getAuditActionStatus(log.action_type);
                     return (
                       <div
                         key={log.id}
@@ -199,9 +155,9 @@ export default function AdminDashboard() {
                       >
                         <div className="flex items-start space-x-3 w-full">
                           <div
-                            className={`p-2 rounded shrink-0 ${getStatusBg(
+                            className={`p-2 rounded shrink-0 ${getAuditStatusBg(
                               status,
-                            )} ${getStatusColor(status)}`}
+                            )} ${getAuditStatusColor(status)}`}
                           >
                             {getActionIcon(log.action_type)}
                           </div>
@@ -219,9 +175,9 @@ export default function AdminDashboard() {
                               </div>
                               <div className="flex items-center">
                                 <span
-                                  className={`rounded p-1 px-2 text-xs ${getStatusBg(
+                                  className={`rounded p-1 px-2 text-xs ${getAuditStatusBg(
                                     status,
-                                  )} ${getStatusColor(
+                                  )} ${getAuditStatusColor(
                                     status,
                                   )} whitespace-nowrap`}
                                 >

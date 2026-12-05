@@ -16,6 +16,7 @@ import getAxiosErrorMessage from "../../utils/Variables/getAxiosError.util";
 import toast from "react-hot-toast";
 import { formatDate, formatDateTime } from "../../utils/main.util";
 import Loader from "../(components)/Loader";
+import { formatActionType } from "../../utils/Variables/auditDisplay.util";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import CustomVoteModal from "../(components)/CustomVoteModal";
@@ -161,13 +162,6 @@ export default function UserDashboard() {
       default:
         return "bg-stone-900/20";
     }
-  };
-
-  const formatActionType = (actionType: string) => {
-    return actionType
-      .split("_")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
   };
 
   const isBanned = session?.user.is_banned;
